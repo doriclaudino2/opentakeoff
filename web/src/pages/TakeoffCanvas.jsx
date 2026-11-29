@@ -162,7 +162,7 @@ import { starPath, cloudPath, thinStroke, strokePathD, chiselRibbon, buildSnapGr
 import { DRAW_STYLES, DRAW_STYLE_IDS, resolveDrawStyle, markerPath, drawDashFor, rgbaFromHex, getDrawStyle, setDrawStyle, onDrawStyleChange } from "../lib/drawStyles.js";
 import { getDraftOutline, setDraftOutline, onDraftOutlineChange } from "../lib/draftOutline.js";
 import { flattenCurve } from "../lib/curve.js";
-import { areaBoundaryStagePoints, nextPerimeterLabel } from "../lib/areaPerimeter.ts";
+import { areaBoundaryStagePoints } from "../lib/areaPerimeter.ts";
 import { nearestOnLine, splitLineAt, shapeCornersPx, midpointHit } from "../lib/linearSplit.ts";
 import { flattenArcRing, arcPathD, arcLength } from "../lib/arc.js";
 // Notes are ink on the sheet (lib/markupText): sized in page points, wrapped at
@@ -6529,22 +6529,10 @@ export default function TakeoffCanvas() {
     const sp = panelByKey(hit.sheet_id);
     const loop = areaBoundaryStagePoints(hit, sp);
     if (loop.length < 2) { setCommitMsg(uiText("That area has no boundary to trace.")); return; }
-    // Same steps as Add condition, done in code: a new condition named
-    // area-to-perimeter-XXXX, then the perimeter is booked to it (no other condition is read or changed).
-    const name = nextPerimeterLabel([
-      ...agentStateRef.current.conditions.map((c) => c.finish_tag),
-      ...shapeLabels,
-      ...shapes.map((s) => s.label),
-    ]);
-    const cond = mintCondition(name);
-    if (commitLinear(loop, false, false, name, cond)) {
-      setShapeLabels((v) => sanitizeShapeLabels([...v, name]));
-      activateCondition(cond.id, { reassign: false });   // select the new condition, as Add condition does
-    } else {
-      // conversion refused (no scale, span across sheets, …): drop the empty condition again
-      agentStateRef.current = { ...agentStateRef.current, conditions: agentStateRef.current.conditions.filter((c) => c.id !== cond.id) };
-      setConditions((prev) => prev.filter((c) => c.id !== cond.id));
-    }
+    // The perimeter goes into the ACTIVE Linear condition, through the standard
+    // Linear commit. No condition is created here. Without an active condition,
+    // commitLinear refuses and says so.
+    commitLinear(loop, false, false);
   }
   // Split Segment: the click picks the Linear under the cursor and snaps to the
   // nearest point on its line. The shape is replaced by its two pieces in ONE undo
@@ -6621,30 +6609,25 @@ export default function TakeoffCanvas() {
     if (!pick) { setCommitMsg(uiText("Click on a Linear measurement to split it at its midpoint.")); return; }
     splitLineAtMidpoint(pick, panelByKey(pick.sheet_id));
   }
-  // condOverride: a condition object to book the shape to instead of the active one
-  // (Area to Perimeter passes its own new Linear condition, so the active one is untouched).
-  function commitLinear(points, curved = false, baked = false, labelOverride = null, condOverride = null) {
+  function commitLinear(points, curved = false, baked = false) {
     if (points.length < 2) return;
     if (spansPanels(points)) { setCommitMsg(SPAN_MSG); return; }
     const tp = panelAt(points[0][0]);
     const upp = uppFor(tp.key);
     if (!upp) { setCommitMsg(uiText(`Set the scale for ${labelFor(tp)} first.`)); return; }
-    if (!condOverride && !activeCond) { setCommitMsg(uiText("Pick or add a condition first.")); return; }
-    const bookCond = condOverride || aCond;
-    const bookCondId = condOverride ? condOverride.id : activeCond;
+    if (!activeCond) { setCommitMsg(uiText("Pick or add a condition first.")); return; }
     // curved: verts stay the clicked CONTROL points (drag one → re-smooths);
     // length always comes from the flattened spline
     // quantified by the ONE computer (shapeMetrics): border SF from the
     // condition's thickness, and the run's rise/drop (#441) added to its LF
     const draft = {
-      sheet_id: tp.key, condition_id: bookCondId, measure_role: "linear",
+      sheet_id: tp.key, condition_id: activeCond, measure_role: "linear",
       ...(curved ? { curved: true } : {}),
       verts_norm: points.map(([x, y]) => [(x - tp.xOffset) / tp.img.w, y / tp.img.h]),
-      ...((labelOverride || activeLabel) ? { label: labelOverride || activeLabel } : {}),
+      ...(activeLabel ? { label: activeLabel } : {}),
       origin: { method: "manual", ...(baked ? { curved: true } : {}) },
     };
-    dispatchShape({ type: "add", shapes: [{ ...draft, computed: computeShapeMetrics(draft, tp.img, upp, bookCond) }] });
-    return true;   // a shape was added; early returns above leave this falsy
+    dispatchShape({ type: "add", shapes: [{ ...draft, computed: computeShapeMetrics(draft, tp.img, upp, aCond) }] });
   }
   // Surface Area — trace the wall run in plan; SF = traced LF × the condition's
   // height. The wall-tile "stack" workflow: set tile height once, trace walls.

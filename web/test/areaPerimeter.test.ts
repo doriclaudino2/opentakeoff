@@ -40,16 +40,3 @@ test("a curved area is flattened into a closed loop of straight segments", () =>
   assert.ok(loop.length >= 5);
   assert.deepEqual(loop[0], loop[loop.length - 1]);
 });
-
-import { nextPerimeterLabel } from "../src/lib/areaPerimeter.ts";
-
-test("the first perimeter is area-to-perimeter-0001", () => {
-  assert.equal(nextPerimeterLabel([]), "area-to-perimeter-0001");
-  assert.equal(nextPerimeterLabel(["Kitchen", null, undefined]), "area-to-perimeter-0001");
-});
-
-test("each new perimeter takes the next free number, ignoring other names", () => {
-  assert.equal(nextPerimeterLabel(["area-to-perimeter-0001", "Kitchen"]), "area-to-perimeter-0002");
-  assert.equal(nextPerimeterLabel(["area-to-perimeter-0002", "area-to-perimeter-0007"]), "area-to-perimeter-0008");
-  assert.equal(nextPerimeterLabel(["area-to-perimeter-12"]), "area-to-perimeter-0001");
-});

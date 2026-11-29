@@ -30,21 +30,3 @@ export function areaBoundaryStagePoints(shape: AreaShape, panel: PanelFrame): Pt
   const loop: Pt[] = flat.map(([x, y]) => [x + panel.xOffset, y] as Pt);
   return [...loop, loop[0]];
 }
-
-export const PERIMETER_LABEL_PREFIX = "area-to-perimeter-";
-
-/**
- * The next item name for a generated perimeter: area-to-perimeter-XXXX, where
- * XXXX is one more than the highest number already used. Pass every existing
- * label (the project vocabulary and each shape's label). Names that do not
- * match the pattern are ignored. The result never equals one already in use.
- */
-export function nextPerimeterLabel(existing: Iterable<string | null | undefined>): string {
-  const re = /^area-to-perimeter-(\d{4})$/;
-  let max = 0;
-  for (const v of existing) {
-    const m = typeof v === "string" ? v.match(re) : null;
-    if (m) max = Math.max(max, Number(m[1]));
-  }
-  return `${PERIMETER_LABEL_PREFIX}${String(max + 1).padStart(4, "0")}`;
-}
