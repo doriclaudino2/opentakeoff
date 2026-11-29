@@ -164,6 +164,7 @@ import { getDraftOutline, setDraftOutline, onDraftOutlineChange } from "../lib/d
 import { flattenCurve } from "../lib/curve.js";
 import { areaBoundaryStagePoints } from "../lib/areaPerimeter.ts";
 import { nearestOnLine, splitLineAt, shapeCornersPx, midpointHit } from "../lib/linearSplit.ts";
+import { unionAreaRings } from "../lib/areaUnion.ts";
 import { flattenArcRing, arcPathD, arcLength } from "../lib/arc.js";
 // Notes are ink on the sheet (lib/markupText): sized in page points, wrapped at
 // three inches, floored for legibility on screen — the Marked Set burns the
@@ -905,6 +906,8 @@ export default function TakeoffCanvas() {
   const [ocHover, setOcHover] = useState(-1);      // proposal region under the cursor — handles reveal on hover
   const [selectedId, setSelectedId] = useState(null);   // selected shape (Select tool)
   const [cardHoverId, setCardHoverId] = useState(null); // Measurements-card row under the pointer: its shape is highlighted on the plan
+  const [unionPicks, setUnionPicks] = useState([]);     // Union Areas: the floor areas picked so far (ids)
+  useEffect(() => { if (tool !== "union") setUnionPicks([]); }, [tool]);
   // raw text of the per-wall height field while it is being edited; null =
   // mirror the stored value. Same reason as DimParamInput's draft: the field
   // round-trips through a rounded unit conversion, so without this a metric
@@ -4859,6 +4862,7 @@ export default function TakeoffCanvas() {
         // agent-proposal accept resumes the key the moment the offer clears
         if (agentOfferFnsRef.current?.pending()) { e.preventDefault(); agentOfferFnsRef.current.confirm(); return; }
         if (tool === "oneclick" && proposal?.regions.length) { e.preventDefault(); createProposal(); return; }
+        if (tool === "union" && unionPicks.length >= 2) { e.preventDefault(); confirmUnion(); return; }
         const ok = !bowOpen && (((tool === "area" || tool === "deduct") && poly.length >= 3) || (tool === "zone" && poly.length >= 3 && !zoneTraceCross) || ((tool === "linear" || tool === "surface") && poly.length >= 2));
         if (ok) { e.preventDefault(); finishShape(); return; }
         // ⏎ with agent proposals pending on a visible sheet = accept them all —
@@ -4950,7 +4954,7 @@ export default function TakeoffCanvas() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tool, poly, proposal, agentProposals, activeCond, sheetGroup, sheetKey, shapes, scales, selectedId, conditions]);
+  }, [tool, poly, proposal, agentProposals, activeCond, sheetGroup, sheetKey, shapes, scales, selectedId, conditions, unionPicks]);
   // ^ selectedId/conditions joined for T (repeat the selected shape): the
   //   handler reads the selected record and validates its condition id.
   // ^ shapes/scales joined the deps with the agent accept path (the delete-handler
@@ -5167,6 +5171,7 @@ export default function TakeoffCanvas() {
     else if (tool === "area-perimeter") areaPerimeterAt(p);
     else if (tool === "split") splitSegmentAt(p);
     else if (tool === "split-mid") splitMidAt(p);
+    else if (tool === "union") unionPickAt(p);
     else if (tool === "oneclick") oneClickAt(p, !!(ev && ev.altKey), undefined, !!(ev && ev.shiftKey));
     // ⌥-click on an area/deduct trace drops a CURVE point (#284): the boundary
     // bends through it instead of turning a corner at it. Every other
@@ -6589,6 +6594,55 @@ export default function TakeoffCanvas() {
       return { ...draft, computed: computeShapeMetrics(draft, sp.img, upp, cond) };
     });
     dispatchShape({ type: "swap", ids: [s.id], pieces: built });
+  }
+  // ── Union Areas ─────────────────────────────────────────────────────────────
+  // Click floor areas to pick them (a second click drops one). Enter confirms: the picks
+  // become ONE floor area in the active condition, as one undo step. Overlaps count once;
+  // shared edges go. Refused, with a message: no active condition, fewer than two areas,
+  // areas on different sheets, an area with a cutout, or areas that do not touch.
+  // The picks are highlighted; the preview is the area and perimeter in the message line.
+  function unionOf(ids) {
+    const picked = ids.map((id) => shapes.find((s) => s.id === id)).filter(Boolean);
+    if (picked.length < 2) return { error: "Pick two or more areas, then press Enter to union them." };
+    if (new Set(picked.map((s) => s.sheet_id)).size > 1) return { error: "Areas on different sheets cannot be unioned." };
+    if (picked.some((s) => (s.verts_norm_holes || []).length)) return { error: "An area with a cutout cannot be unioned yet." };
+    const sp = panelByKey(picked[0].sheet_id);
+    const upp = sp ? uppFor(sp.key) : null;
+    if (!upp) return { error: `Set the scale for ${sp ? labelFor(sp) : "this sheet"} first.` };
+    const rings = picked.map((s) => shapeCornersPx(s.verts_norm || [], sp.img.w, sp.img.h, !!s.curved));
+    const res = unionAreaRings(rings);
+    if (!res) return { error: "These areas do not overlap or touch, so they cannot become one." };
+    return { picked, sp, upp, res };
+  }
+  function unionPickAt(p) {
+    const thr = 8 / tfRef.current.scale;
+    const hit = [...stackedShapes].reverse().find((s) => {
+      if (s.measure_role !== "floor_area") return false;
+      const sp = panelByKey(s.sheet_id);
+      return !!sp && hitShapeC(s, p[0] - sp.xOffset, p[1], sp.img.w, sp.img.h, thr);
+    });
+    if (!hit) { setCommitMsg(uiText("Click an area to pick it for union.")); return; }
+    const next = unionPicks.includes(hit.id) ? unionPicks.filter((x) => x !== hit.id) : [...unionPicks, hit.id];
+    setUnionPicks(next);
+    const r = next.length >= 2 ? unionOf(next) : null;
+    if (r && r.res) setCommitMsg(uiText(`Union preview: ${fa(r.res.area * r.upp * r.upp)} · ${fl(r.res.perim * r.upp)} perimeter — press Enter to union.`));
+    else if (r && r.error) setCommitMsg(uiText(r.error));
+    else setCommitMsg(uiText(`${next.length} picked — pick at least one more area.`));
+  }
+  function confirmUnion() {
+    if (!activeCond) { setCommitMsg(uiText("Pick or add a condition first.")); return; }
+    const r = unionOf(unionPicks);
+    if (r.error) { setCommitMsg(uiText(r.error)); return; }
+    const { picked, sp, upp, res } = r;
+    const piece = {
+      sheet_id: sp.key, condition_id: activeCond, measure_role: "floor_area",
+      verts_norm: res.outer.map(([x, y]) => [x / sp.img.w, y / sp.img.h]),
+      computed: { area_sf: +(res.area * upp * upp).toFixed(2), perimeter_lf: +(res.perim * upp).toFixed(2) },
+      ...(activeLabel ? { label: activeLabel } : {}),
+      origin: { method: "manual" },
+    };
+    dispatchShape({ type: "swap", ids: picked.map((s) => s.id), pieces: [piece] });
+    setUnionPicks([]);
   }
   // Split Line: cut one Linear at the point that halves its total length. Used by the
   // tool (click a Linear) and by the Measurements card's split button.
@@ -8529,6 +8583,7 @@ export default function TakeoffCanvas() {
   };
 
   function finishShape() {
+    if (tool === "union") { confirmUnion(); return; }
     if (tool === "zone") {
       // ephemeral: classify, show, never save. Belongs to the panel of its first point.
       // Cross-panel span — the UI hides the Finish affordance (finishOk), but
@@ -11237,7 +11292,7 @@ export default function TakeoffCanvas() {
                         measure_role switch. `sel`/`DS.selection` only matter when
                         `sel` is true, which never happens on the reference side. */}
                     {uiText(pShapes.map((s) => renderShapeGlyph(s, {
-                    dn, cond: condById[s.condition_id], sel: s.id === selectedId || s.id === cardHoverId,
+                    dn, cond: condById[s.condition_id], sel: s.id === selectedId || s.id === cardHoverId || unionPicks.includes(s.id),
                     z: tf.scale, darkMode, selection: DS.selection, patId,
                     })))}
                   {/* vertex handles for the selected shape (drag to reshape) */}

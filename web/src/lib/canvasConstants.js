@@ -86,6 +86,7 @@ export const ADD_ON_TOOLS = [
   { id: "area-perimeter", icon: "areaPerimeter", label: "Area to Perimeter" },
   { id: "split", icon: "split", label: "Split Segment" },
   { id: "split-mid", icon: "splitMid", label: "Split Line" },
+  { id: "union", icon: "union", label: "Union Areas" },
 ];
 export const MARKUP_TOOLS = [
   { id: "highlighter", icon: "highlighter", label: "Highlighter", shortcut: "H" },
