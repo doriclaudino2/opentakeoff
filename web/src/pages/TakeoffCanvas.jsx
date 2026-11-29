@@ -12735,6 +12735,7 @@ export default function TakeoffCanvas() {
              { id: "surface", icon: "surface", label: tr("Surface (wall) area"), short: tr("Wall area"), shortcut: "S", active: tool === "surface", onSelect: () => setTool("surface") },
              { id: "deduct-rect", icon: "deductRect", label: tr("Rectangle cutout"), short: tr("Rect cutout"), shortcut: "⇧D", active: tool === "deduct-rect", onSelect: () => setTool("deduct-rect") },
            ]],
+           [tr("ADD-ONS"), ADD_ON_TOOLS.map((t) => ({ id: t.id, icon: t.icon, label: tr(t.label), short: tr(t.label), active: tool === t.id, onSelect: () => setTool(t.id) }))],
            [tr("Check & find"), [
              { id: "zone", icon: "zone", label: tr("Zone check — trace a region to read every condition's quantities inside it. Nothing is saved."), short: tr("Zone check"), active: tool === "zone", onSelect: () => setTool((t) => (t === "zone" ? "select" : "zone")) },
              { id: "symbol", icon: "symbol", label: tr("Symbol sweep — box one example; every match is counted"), short: tr("Symbol sweep"), shortcut: "Y", active: tool === "symbol", onSelect: () => setTool("symbol") },
