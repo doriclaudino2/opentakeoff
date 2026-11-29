@@ -162,7 +162,7 @@ import { starPath, cloudPath, thinStroke, strokePathD, chiselRibbon, buildSnapGr
 import { DRAW_STYLES, DRAW_STYLE_IDS, resolveDrawStyle, markerPath, drawDashFor, rgbaFromHex, getDrawStyle, setDrawStyle, onDrawStyleChange } from "../lib/drawStyles.js";
 import { getDraftOutline, setDraftOutline, onDraftOutlineChange } from "../lib/draftOutline.js";
 import { flattenCurve } from "../lib/curve.js";
-import { areaBoundaryStagePoints } from "../lib/areaPerimeter.ts";
+import { areaBoundaryStagePoints, nextPerimeterLabel } from "../lib/areaPerimeter.ts";
 import { flattenArcRing, arcPathD, arcLength } from "../lib/arc.js";
 // Notes are ink on the sheet (lib/markupText): sized in page points, wrapped at
 // three inches, floored for legibility on screen — the Marked Set burns the
@@ -6509,9 +6509,11 @@ export default function TakeoffCanvas() {
     const sp = panelByKey(hit.sheet_id);
     const loop = areaBoundaryStagePoints(hit, sp);
     if (loop.length < 2) { setCommitMsg(uiText("That area has no boundary to trace.")); return; }
-    commitLinear(loop, false, false);
+    // a new item named area-to-perimeter-XXXX; the user can rename it later with the usual label picker
+    const name = nextPerimeterLabel([...shapeLabels, ...shapes.map((s) => s.label)]);
+    if (commitLinear(loop, false, false, name)) setShapeLabels((v) => sanitizeShapeLabels([...v, name]));
   }
-  function commitLinear(points, curved = false, baked = false) {
+  function commitLinear(points, curved = false, baked = false, labelOverride = null) {
     if (points.length < 2) return;
     if (spansPanels(points)) { setCommitMsg(SPAN_MSG); return; }
     const tp = panelAt(points[0][0]);
@@ -6526,10 +6528,11 @@ export default function TakeoffCanvas() {
       sheet_id: tp.key, condition_id: activeCond, measure_role: "linear",
       ...(curved ? { curved: true } : {}),
       verts_norm: points.map(([x, y]) => [(x - tp.xOffset) / tp.img.w, y / tp.img.h]),
-      ...(activeLabel ? { label: activeLabel } : {}),
+      ...((labelOverride || activeLabel) ? { label: labelOverride || activeLabel } : {}),
       origin: { method: "manual", ...(baked ? { curved: true } : {}) },
     };
     dispatchShape({ type: "add", shapes: [{ ...draft, computed: computeShapeMetrics(draft, tp.img, upp, aCond) }] });
+    return true;   // a shape was added; early returns above leave this falsy
   }
   // Surface Area — trace the wall run in plan; SF = traced LF × the condition's
   // height. The wall-tile "stack" workflow: set tile height once, trace walls.
