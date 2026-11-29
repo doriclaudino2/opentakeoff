@@ -80,6 +80,11 @@ export const CUT_TOOLS = [
   { id: "deduct", icon: "deduct", label: "Deduct shape", shortcut: "D" },
   { id: "deduct-rect", icon: "deductRect", label: "Deduct rectangle", shortcut: "⇧D" },
 ];
+// ADD-ONS: tools that build on an existing measurement. Area to Perimeter turns a
+// picked area into a Linear measurement of its outer boundary (no tracing).
+export const ADD_ON_TOOLS = [
+  { id: "area-perimeter", icon: "areaPerimeter", label: "Area to Perimeter" },
+];
 export const MARKUP_TOOLS = [
   { id: "highlighter", icon: "highlighter", label: "Highlighter", shortcut: "H" },
   { id: "cloud", icon: "cloud", label: "Revision cloud" },

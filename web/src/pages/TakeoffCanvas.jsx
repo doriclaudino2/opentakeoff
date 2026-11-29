@@ -162,6 +162,7 @@ import { starPath, cloudPath, thinStroke, strokePathD, chiselRibbon, buildSnapGr
 import { DRAW_STYLES, DRAW_STYLE_IDS, resolveDrawStyle, markerPath, drawDashFor, rgbaFromHex, getDrawStyle, setDrawStyle, onDrawStyleChange } from "../lib/drawStyles.js";
 import { getDraftOutline, setDraftOutline, onDraftOutlineChange } from "../lib/draftOutline.js";
 import { flattenCurve } from "../lib/curve.js";
+import { areaBoundaryStagePoints } from "../lib/areaPerimeter.ts";
 import { flattenArcRing, arcPathD, arcLength } from "../lib/arc.js";
 // Notes are ink on the sheet (lib/markupText): sized in page points, wrapped at
 // three inches, floored for legibility on screen — the Marked Set burns the
@@ -225,7 +226,7 @@ import { getTheme, toggleTheme, onThemeChange } from "../lib/theme.js";
 // pass once the tile path has proven itself in production.
 import {
   PANEL_GAP, DETAIL_ENGAGE, DETAIL_MARGIN, SYNC_MS, GESTURE_MS, SNAP_CELL,
-  MEASURE_TOOLS, CUT_TOOLS, MARKUP_TOOLS, MARKUP_IDS, HL_INKS, HL_SIZES,
+  MEASURE_TOOLS, CUT_TOOLS, ADD_ON_TOOLS, MARKUP_TOOLS, MARKUP_IDS, HL_INKS, HL_SIZES,
   MARKUP_IMG_MAX, MAX_IMAGE_MARKUP_BYTES, MARKUP_UPLOAD_MAX_BYTES, MARKUP_DECODE_MAX_AREA,
   FLOAT_GAP, SWEEP_PANEL_W, CANVAS_EDGE, RAIL_CLEAR, ZONE_PANEL_W,
 } from "../lib/canvasConstants.js";
@@ -5161,6 +5162,7 @@ export default function TakeoffCanvas() {
     if (scaleGuide) setScaleGuide(null);
     if (tool === "calibrate") setCalib((c) => (c.length >= 2 ? [p] : [...c, p]));
     else if (tool === "check") setCheck((c) => (c.length >= 2 ? [p] : [...c, p]));
+    else if (tool === "area-perimeter") areaPerimeterAt(p);
     else if (tool === "oneclick") oneClickAt(p, !!(ev && ev.altKey), undefined, !!(ev && ev.shiftKey));
     // ⌥-click on an area/deduct trace drops a CURVE point (#284): the boundary
     // bends through it instead of turning a corner at it. Every other
@@ -6492,6 +6494,22 @@ export default function TakeoffCanvas() {
     // A Cut Out fully inside a same-condition room reads as a correction —
     // offer to make it a rule (#88). Detection only; nothing applies here.
     if (asDeduct) maybeOfferRule(res.shapes[res.shapes.length - 1], res.shapes);
+  }
+  // Area to Perimeter: the click picks the area under the cursor (innermost-first
+  // stacking, same hit test as Select). Its outer boundary goes to commitLinear,
+  // so the result is an ordinary Linear measurement. The area itself is not touched.
+  function areaPerimeterAt(p) {
+    const thr = 8 / tfRef.current.scale;
+    const hit = [...stackedShapes].reverse().find((s) => {
+      if (s.measure_role !== "floor_area") return false;
+      const sp = panelByKey(s.sheet_id);
+      return !!sp && hitShapeC(s, p[0] - sp.xOffset, p[1], sp.img.w, sp.img.h, thr);
+    });
+    if (!hit) { setCommitMsg(uiText("Click an area to make its perimeter.")); return; }
+    const sp = panelByKey(hit.sheet_id);
+    const loop = areaBoundaryStagePoints(hit, sp);
+    if (loop.length < 2) { setCommitMsg(uiText("That area has no boundary to trace.")); return; }
+    commitLinear(loop, false, false);
   }
   function commitLinear(points, curved = false, baked = false) {
     if (points.length < 2) return;
@@ -12759,6 +12777,8 @@ export default function TakeoffCanvas() {
                {railTile("count", "count", "Count", "C")}
                {railTile("cut", "scissors", "Cut — polygon cutout (D); click again for a rectangle cutout (⇧D)", "D",
                  () => setTool((t) => (t === "deduct" ? "deduct-rect" : "deduct")), { armed: tool === "deduct" || tool === "deduct-rect", tint: tool === "deduct" || tool === "deduct-rect" ? "var(--c-danger)" : undefined })}
+               {sep("s2a")}
+               {ADD_ON_TOOLS.map((t) => railTile(t.id, t.icon, t.label, t.shortcut))}
                {sep("s2")}
                <button type="button" onClick={() => setTrayOpen((v) => !v)} aria-expanded={trayOpen} aria-controls="ot-tool-tray" aria-label={tr("More tools")}
                  title={tr("More tools — measure, check & find, mark up, scale and aids")}
@@ -12786,6 +12806,8 @@ export default function TakeoffCanvas() {
          {MEASURE_TOOLS.filter((t) => t.id !== "oneclick" || oneClickEnabled()).map((t) => railTile(t.id, t.icon, t.label, t.shortcut))}
          {railLabel("CUT")}
          {CUT_TOOLS.map((t) => railTile(t.id, t.icon, t.label, t.shortcut, null, { tint: "var(--c-danger)" }))}
+         {railLabel("ADD-ONS")}
+         {ADD_ON_TOOLS.map((t) => railTile(t.id, t.icon, t.label, t.shortcut))}
          {railLabel("MARK")}
          <span ref={(el) => { if (el) markTileTopRef.current = el.getBoundingClientRect().top; }} style={{ position: "relative", display: "inline-flex" }}>
            <ToolMenu
