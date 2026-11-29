@@ -12207,9 +12207,9 @@ export default function TakeoffCanvas() {
                 const btn = { border: "none", background: "none", cursor: "pointer", padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, height: 16 };
                 return (
                   <div key={r.id} onMouseEnter={() => setCardHoverId(r.id)} onMouseLeave={() => setCardHoverId(null)}
-                    style={{ display: "grid", gridTemplateColumns: "22px 1fr 16px 16px 16px", alignItems: "center", gap: 4, whiteSpace: "nowrap", background: isSel ? "var(--tint-select)" : "transparent", padding: "1px 2px" }}>
+                    style={{ display: "grid", gridTemplateColumns: "22px minmax(0, 1fr) 16px 16px 16px", alignItems: "center", gap: 4, background: isSel ? "var(--tint-select)" : "transparent", padding: "1px 2px" }}>
                     <span style={{ opacity: 0.45 }}>{uiText(String(r.n).padStart(2, "0"))}</span>
-                    <span>
+                    <span style={{ minWidth: 0, overflowWrap: "anywhere", whiteSpace: "normal" }}>
                       {r.role === "area"
                         ? <>{uiText(fa(r.sf))} · {uiText(fl(r.lf))} <span style={{ color: "var(--ink-muted)" }}>{uiText("perim")}</span></>
                         : r.role === "wall"
