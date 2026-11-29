@@ -10271,6 +10271,9 @@ export default function TakeoffCanvas() {
   const condRow = visRowById.get(activeCond);
   const condTotal = condRow?.floor_sf || 0;
   const lfTotal = condRow?.lf || 0;
+  // perimeter of the condition's Area measurements: each floor area's stored perimeter_lf,
+  // times the condition's multiplier. Deducts are not counted (a cutout's edge is not the room's perimeter).
+  const perimTotal = visibleShapes.reduce((n, s) => n + (s.condition_id === activeCond && s.measure_role === "floor_area" ? (s.computed?.perimeter_lf || 0) : 0), 0) * condMult;
   const countTotal = condRow?.ea || 0;
   const wallTotal = condRow?.wall_sf || 0;
   const borderTotal = condRow?.border_sf || 0;
@@ -12180,6 +12183,7 @@ export default function TakeoffCanvas() {
         <div style={{ height: 1, background: "var(--divider-soft)", margin: "8px 0" }} />
           <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: 0.4, opacity: 0.5 }}>{finishLabel(aCond?.finish_tag || "—")} {uiText("total (")}{uiText(condRow?.shape_count || 0)}{uiText(condMult > 1 ? ` ×${condMult}` : "")})</div>
           {condTotal !== 0 && <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>{uiText(num(areaVal(condTotal, units)))} <span style={{ fontSize: 12, fontWeight: 600 }}>{uiText(areaUnit(units))}</span> {units === "imperial" && <span style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-secondary)" }}>· {uiText(num(condTotal / 9))} {uiText("SY")}</span>}</div>}
+          {perimTotal > 0 && <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>{uiText(num(lenVal(perimTotal, units)))} <span style={{ fontSize: 12, fontWeight: 600 }}>{uiText(lenUnit(units))} {uiText("perimeter")}</span></div>}
           {wallTotal > 0 && <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>{uiText(num(areaVal(wallTotal, units)))} <span style={{ fontSize: 12, fontWeight: 600 }}>{uiText(areaUnit(units))} {uiText("wall")}</span></div>}
           {borderTotal > 0 && <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>{uiText(num(areaVal(borderTotal, units)))} <span style={{ fontSize: 12, fontWeight: 600 }}>{uiText(areaUnit(units))} {uiText("border")}</span></div>}
           {lfTotal > 0 && <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>{uiText(num(lenVal(lfTotal, units)))} <span style={{ fontSize: 12, fontWeight: 600 }}>{uiText(lenUnit(units))}</span></div>}
