@@ -1,3 +1,5 @@
+import { parseLengthFeet } from "./measureInput";
+
 // Unit-system display layer. ALL takeoff math stays in feet internally (shapes,
 // scales, totals) — these helpers convert at the edges only: readouts, chips,
 // the report, exports, and the calibration input. Toggling systems never
@@ -212,39 +214,12 @@ export function dimLabel(feet: number, units: UnitSystem = "imperial"): string {
   return `${sign}${ft}'-${inch}"`;
 }
 
-/** Parse a typed dimension into internal feet. Imperial accepts decimal feet
- *  ("12.5"), feet-inches forms ("12'6", "12' 6\"", "12-6", "12-6\""), and inches-only
- *  ("6\"", "6in" — the natural way to type a sub-foot check dimension); metric
- *  users type meters. Bare numbers must be plain unsigned decimals: scientific
- *  notation ("1e3") and negatives parse as NaN — every consumer guards > 0,
- *  but a dimension parser should never produce them in the first place.
- *  Returns NaN when it can't read the input. */
+/** Parse a typed dimension into internal feet. Imperial users may type feet,
+ *  inches, feet-inches or fractions (see measureInput.ts); metric users may type
+ *  any metric length. A bare number uses the selected system: feet or meters.
+ *  Returns NaN when it cannot read the input, or when the length is not above zero. */
 export function parseLenInput(raw: string, units: UnitSystem): number {
-  const s = (raw || "").trim();
-  if (!s) return NaN;
-  // a typed dimension number is a plain unsigned decimal — no sign, no exponent
-  const plainNum = (t: string): number => (/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(t) ? Number(t) : NaN);
-  if (units === "metric") {
-    const m = plainNum(s.replace(/m$/i, "").trim());
-    return Number.isFinite(m) ? m / M_PER_FT : NaN;
-  }
-  // inches-only: 6", 6″, 6in (values ≥ 12″ are fine here — "18\"" is a real
-  // dimension callout; only the feet-inches form below treats inch ≥ 12 as a typo)
-  const inOnly = s.match(/^(\d+(?:\.\d+)?)\s*(?:"|″|”|in)$/i);
-  if (inOnly) return Number(inOnly[1]) / 12;
-  // feet-inches: 12'6, 12' 6", 12-6, 12-6", 12ft 6in — incl. the curly quotes (’ ”)
-  // macOS/iOS smart punctuation substitutes and spec-doc pastes carry.
-  // The hyphen form takes the same optional inch mark as the foot-mark form;
-  // without it, typing the mark the other examples show ("12-6"") read as nothing.
-  const fi = s.match(/^(\d+(?:\.\d+)?)\s*(?:'|′|’|ft)\s*(?:-|\s)?\s*(\d+(?:\.\d+)?)?\s*(?:"|″|”|in)?$/i)
-    || s.match(/^(\d+)\s*-\s*(\d+(?:\.\d+)?)\s*(?:"|″|”|in)?$/i);
-  if (fi) {
-    const ft = Number(fi[1]);
-    const inch = fi[2] != null ? Number(fi[2]) : 0;
-    if (!Number.isFinite(ft) || !Number.isFinite(inch) || inch >= 12) return NaN;
-    return ft + inch / 12;
-  }
-  return plainNum(s);
+  return parseLengthFeet(raw, units === "metric" ? "m" : "ft");
 }
 
 /** Check-tool verdict, graded from the ROUNDED error the chip displays so the

@@ -255,7 +255,8 @@ import { findCutoutParent, subtractCutout, recomposeCutouts, cutRunsAcross } fro
 import { normalizeAgentReview } from "../lib/reviewState.js";
 import { oneClickEnabled, ONE_CLICK_GATE_MESSAGE, commandBoxEnabled, ocrEnabled } from "../lib/gate.js";
 import { computeShapeMetrics, needsMetrics, recalibrateShapes, linearVerticalFt } from "../lib/shapeMetrics.js";
-import { fmtCheckLen, parseLenInput, checkVerdict, M_PER_FT, areaVal, areaUnit, lenVal, lenUnit, calInputToFeet, heightVal, heightUnit, heightInputToFeet, heightStep, dimInputStr, dimLabel, volVal, volUnit } from "../lib/units";
+import { fmtCheckLen, parseLenInput, checkVerdict, M_PER_FT, areaVal, areaUnit, lenVal, lenUnit, heightVal, heightUnit, heightInputToFeet, heightStep, dimInputStr, dimLabel, volVal, volUnit } from "../lib/units";
+import { parseLengthFeet } from "../lib/measureInput";
 import * as panelGeom from "../lib/panelGeometry.js";
 
 // Carpet roll width — a run reaching this needs a seam. The live cursor readout
@@ -6288,7 +6289,8 @@ export default function TakeoffCanvas() {
   }
 
   function applyCalibration() {
-    const feet = calInputToFeet(parseFloat(pendingLen), units);   // metric users type meters; stored scale stays feet
+    // any typed length (2.5 m, 250 mm, 10', 2'3") → feet; a bare number uses the selected unit. Stored scale stays feet.
+    const feet = parseLengthFeet(pendingLen, units === "metric" ? "m" : "ft");
     if (!(feet > 0) || calib.length !== 2) return;
     const pa = panelAt(calib[0][0]), pb = panelAt(calib[1][0]);
     if (pa.key !== pb.key) {
@@ -12653,7 +12655,7 @@ export default function TakeoffCanvas() {
         <div style={{ padding: "8px 14px", background: "var(--paper-bright)", borderBottom: "1px solid var(--hairline-warm)", fontSize: 14 }}>
           {calib.length < 2 ? <span>{uiText("Custom scale: click two points along a known dimension (")}{uiText(calib.length)}{uiText("/2). Tip: use the longest dimension. (Or just pick a standard scale above.)")}</span> : (
             <span>{uiText("Real length:")}{uiText(" ")}
-              <input name="calibration-length" type="number" step="any" inputMode="decimal" aria-label={tr("Real length:")} value={pendingLen} onChange={(e) => setPendingLen(e.target.value)} onKeyDown={(e) => e.key === "Enter" && applyCalibration()} placeholder={uiText(units === "metric" ? "meters" : "feet")} autoFocus style={{ width: 90, padding: 5, borderRadius: 0, border: "1px solid var(--ink-faint)" }} /> {uiText(units === "metric" ? tr("m") : tr("ft"))}
+              <input name="calibration-length" type="text" inputMode="text" autoComplete="off" aria-label={tr("Real length:")} value={pendingLen} onChange={(e) => setPendingLen(e.target.value)} onKeyDown={(e) => e.key === "Enter" && applyCalibration()} placeholder={uiText(units === "metric" ? "e.g. 2.5 m or 250 mm" : "e.g. 10' or 2'3\"")} autoFocus style={{ width: 90, padding: 5, borderRadius: 0, border: "1px solid var(--ink-faint)" }} /> {uiText(units === "metric" ? tr("m") : tr("ft"))}
               <button onClick={applyCalibration} style={{ marginLeft: 8, padding: "5px 12px", borderRadius: 0, border: "none", background: "var(--ink)", color: "var(--paper-bright)", cursor: "pointer" }}>{uiText("Apply")}</button>
               <button onClick={() => setCalib([])} style={{ marginLeft: 6, padding: "5px 10px", borderRadius: 0, border: "1px solid var(--ink-faint)", background: "transparent", cursor: "pointer" }}>{uiText("Reset")}</button>
             </span>
