@@ -163,7 +163,7 @@ import { DRAW_STYLES, DRAW_STYLE_IDS, resolveDrawStyle, markerPath, drawDashFor,
 import { getDraftOutline, setDraftOutline, onDraftOutlineChange } from "../lib/draftOutline.js";
 import { flattenCurve } from "../lib/curve.js";
 import { areaBoundaryStagePoints, nextPerimeterLabel } from "../lib/areaPerimeter.ts";
-import { nearestOnLine, splitLineAt, shapeCornersPx } from "../lib/linearSplit.ts";
+import { nearestOnLine, splitLineAt, shapeCornersPx, midpointHit } from "../lib/linearSplit.ts";
 import { flattenArcRing, arcPathD, arcLength } from "../lib/arc.js";
 // Notes are ink on the sheet (lib/markupText): sized in page points, wrapped at
 // three inches, floored for legibility on screen — the Marked Set burns the
@@ -904,6 +904,7 @@ export default function TakeoffCanvas() {
   const [ocSel, setOcSel] = useState(null);        // selected proposal vertex {ri, vi} — Delete removes just that point
   const [ocHover, setOcHover] = useState(-1);      // proposal region under the cursor — handles reveal on hover
   const [selectedId, setSelectedId] = useState(null);   // selected shape (Select tool)
+  const [cardHoverId, setCardHoverId] = useState(null); // Measurements-card row under the pointer: its shape is highlighted on the plan
   // raw text of the per-wall height field while it is being edited; null =
   // mirror the stored value. Same reason as DimParamInput's draft: the field
   // round-trips through a rounded unit conversion, so without this a metric
@@ -5165,6 +5166,7 @@ export default function TakeoffCanvas() {
     else if (tool === "check") setCheck((c) => (c.length >= 2 ? [p] : [...c, p]));
     else if (tool === "area-perimeter") areaPerimeterAt(p);
     else if (tool === "split") splitSegmentAt(p);
+    else if (tool === "split-mid") splitMidAt(p);
     else if (tool === "oneclick") oneClickAt(p, !!(ev && ev.altKey), undefined, !!(ev && ev.shiftKey));
     // ⌥-click on an area/deduct trace drops a CURVE point (#284): the boundary
     // bends through it instead of turning a corner at it. Every other
@@ -6582,6 +6584,11 @@ export default function TakeoffCanvas() {
     const { s, sp, hit, corners } = best;
     const pieces = splitLineAt(corners, false, hit);
     if (!pieces) { setCommitMsg(uiText("Too close to a corner or an end to split there — pick a point further along.")); return; }
+    splitShapeInto(s, sp, pieces);
+  }
+  // Writes the pieces of one Linear in its place: ONE undo step. Shared by the
+  // Split Segment tool, the Split Line (midpoint) tool and the Measurements card.
+  function splitShapeInto(s, sp, pieces) {
     const upp = uppFor(sp.key);
     if (!upp) { setCommitMsg(uiText(`Set the scale for ${labelFor(sp)} first.`)); return; }
     const cond = conditions.find((c) => c.id === s.condition_id) || null;
@@ -6594,6 +6601,25 @@ export default function TakeoffCanvas() {
       return { ...draft, computed: computeShapeMetrics(draft, sp.img, upp, cond) };
     });
     dispatchShape({ type: "swap", ids: [s.id], pieces: built });
+  }
+  // Split Line: cut one Linear at the point that halves its total length. Used by the
+  // tool (click a Linear) and by the Measurements card's split button.
+  function splitLineAtMidpoint(s, sp) {
+    const corners = shapeCornersPx(s.verts_norm || [], sp.img.w, sp.img.h, !!s.curved);
+    const hit = midpointHit(corners);
+    const pieces = hit ? splitLineAt(corners, false, hit) : null;
+    if (!pieces) { setCommitMsg(uiText("This line is too short to split.")); return; }
+    splitShapeInto(s, sp, pieces);
+  }
+  function splitMidAt(p) {
+    const thr = 8 / tfRef.current.scale;
+    const pick = [...stackedShapes].reverse().find((s) => {
+      if (s.measure_role !== "linear") return false;
+      const sp = panelByKey(s.sheet_id);
+      return !!sp && hitShapeC(s, p[0] - sp.xOffset, p[1], sp.img.w, sp.img.h, thr);
+    });
+    if (!pick) { setCommitMsg(uiText("Click on a Linear measurement to split it at its midpoint.")); return; }
+    splitLineAtMidpoint(pick, panelByKey(pick.sheet_id));
   }
   // condOverride: a condition object to book the shape to instead of the active one
   // (Area to Perimeter passes its own new Linear condition, so the active one is untouched).
@@ -11225,7 +11251,7 @@ export default function TakeoffCanvas() {
                         measure_role switch. `sel`/`DS.selection` only matter when
                         `sel` is true, which never happens on the reference side. */}
                     {uiText(pShapes.map((s) => renderShapeGlyph(s, {
-                    dn, cond: condById[s.condition_id], sel: s.id === selectedId,
+                    dn, cond: condById[s.condition_id], sel: s.id === selectedId || s.id === cardHoverId,
                     z: tf.scale, darkMode, selection: DS.selection, patId,
                     })))}
                   {/* vertex handles for the selected shape (drag to reshape) */}
@@ -12182,7 +12208,7 @@ export default function TakeoffCanvas() {
               <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: 0.4, opacity: 0.5, marginTop: 8 }}>{uiText("Measurements")}</div>
             <div style={{ fontFamily: "var(--f-mono)", fontSize: 11.5, lineHeight: 1.5, marginTop: 2 }}>
               {tally.map((r) => (
-                <div key={r.id} style={{ display: "flex", gap: 6, whiteSpace: "nowrap" }}>
+                <div key={r.id} onMouseEnter={() => setCardHoverId(r.id)} onMouseLeave={() => setCardHoverId(null)} style={{ display: "flex", gap: 6, whiteSpace: "nowrap", alignItems: "center" }}>
                     <span style={{ opacity: 0.45 }}>{uiText(String(r.n).padStart(2, "0"))}</span>
                   <span>
                       {uiText(fl(r.lf))}
@@ -12192,6 +12218,16 @@ export default function TakeoffCanvas() {
                           ? <span style={{ color: "var(--ink-muted)" }}> = {uiText(fl(r.plan))} {uiText("plan + ")}{uiText(fl(r.vert))} {uiText("vert")}</span>
                           : <span style={{ color: "var(--ink-muted)" }}> {uiText("linear")}</span>}
                   </span>
+                  {r.role === "linear" && (
+                    <button type="button" title={uiText("Split at midpoint — two equal lengths")} aria-label={uiText("Split at midpoint")}
+                      onClick={() => { const s = shapes.find((x) => x.id === r.id); const sp = s ? panelByKey(s.sheet_id) : null; if (s && sp) splitLineAtMidpoint(s, sp); }}
+                      style={{ border: "none", background: "none", cursor: "pointer", color: "var(--ink-muted)", padding: "0 2px", display: "inline-flex", alignItems: "center" }}>
+                      <Icon name="splitMid" size={12} />
+                    </button>
+                  )}
+                  <button type="button" title={uiText("Delete this measurement")} aria-label={uiText("Delete measurement")}
+                    onClick={() => { if (selectedId === r.id) setSelectedId(null); dispatchShape({ type: "delete", ids: [r.id] }); }}
+                    style={{ border: "none", background: "none", cursor: "pointer", color: "var(--ink-muted)", padding: "0 2px", fontSize: 12, lineHeight: 1 }}>×</button>
                 </div>
               ))}
             </div>

@@ -78,3 +78,27 @@ export function shapeCornersPx(verts_norm: number[][], w: number, h: number, cur
   const corners = verts_norm.map(([nx, ny]) => [nx * w, ny * h] as Pt);
   return curved ? (flattenCurve(corners) as Pt[]) : corners;
 }
+
+/**
+ * The point that halves a line's total length, measured along its corners. For a
+ * multi-segment line the midpoint is found by accumulated length, not by corner.
+ * Null for a line with no length. Feed the result to splitLineAt.
+ */
+export function midpointHit(pts: Pt[]): Hit | null {
+  const total = lineLength(pts);
+  if (!(total > 0)) return null;
+  const target = total / 2;
+  let acc = 0;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i], b = pts[i + 1];
+    const len = dist(a, b);
+    if (len === 0) continue;
+    if (acc + len >= target) {
+      const t = (target - acc) / len;
+      const point: Pt = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      return { seg: i, t, point, dist: 0 };
+    }
+    acc += len;
+  }
+  return null;
+}

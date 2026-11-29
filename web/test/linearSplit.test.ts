@@ -78,3 +78,25 @@ test("swap puts the pieces where the original was, and its inverse restores it i
   assert.deepEqual(undone.shapes.map((s) => s.id), ["X", "L1"]);
   assert.deepEqual(undone.shapes[1], orig);                      // verbatim
 });
+
+import { midpointHit } from "../src/lib/linearSplit.ts";
+
+test("a 35 LF line splits into two 17.5 LF lines", () => {
+  // 35 units as one run: 20 + 15 across two segments
+  const run: [number, number][] = [[0, 0], [20, 0], [20, 15]];
+  const pieces = splitLineAt(run, false, midpointHit(run)!)!;
+  assert.equal(pieces.length, 2);
+  assert.ok(Math.abs(lineLength(pieces[0]) - 17.5) < 1e-9);
+  assert.ok(Math.abs(lineLength(pieces[1]) - 17.5) < 1e-9);
+});
+
+test("the midpoint is by accumulated length, not by corner", () => {
+  const run: [number, number][] = [[0, 0], [10, 0], [10, 30]];   // total 40, half at 20
+  const hit = midpointHit(run)!;
+  assert.equal(hit.seg, 1);
+  assert.deepEqual(hit.point, [10, 10]);
+});
+
+test("a zero-length line has no midpoint", () => {
+  assert.equal(midpointHit([[3, 3], [3, 3]]), null);
+});
