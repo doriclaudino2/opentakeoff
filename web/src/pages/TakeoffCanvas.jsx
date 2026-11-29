@@ -6550,11 +6550,13 @@ export default function TakeoffCanvas() {
   // no condition is created. Their length comes from the sheet's scale.
   // The Linear segment under a stage point, and the exact point the split would cut at.
   // Shared by the hover indicator and the click, so what the user sees is what is cut.
+  // Only the SELECTED Linear is a target, like the Add Vertex (+) ghost: an
+  // unselected line shows no (−) and cannot be split from a hover.
   function splitTargetAt(p) {
     const thr = 8 / tfRef.current.scale;
     let best = null;
     for (const s of shapes) {
-      if (s.measure_role !== "linear") continue;
+      if (s.measure_role !== "linear" || s.id !== selectedId) continue;
       const sp = panelByKey(s.sheet_id);
       if (!sp) continue;
       const corners = shapeCornersPx(s.verts_norm || [], sp.img.w, sp.img.h, !!s.curved);
@@ -6565,7 +6567,18 @@ export default function TakeoffCanvas() {
   }
   function splitSegmentAt(p) {
     const best = splitTargetAt(p);
-    if (!best) { setCommitMsg(uiText("Click on a Linear segment to split it.")); return; }
+    if (!best) {
+      // not on the selected line: the first click SELECTS the Linear under the cursor, no split
+      const thr = 8 / tfRef.current.scale;
+      const pick = [...stackedShapes].reverse().find((s) => {
+        if (s.measure_role !== "linear") return false;
+        const sp = panelByKey(s.sheet_id);
+        return !!sp && hitShapeC(s, p[0] - sp.xOffset, p[1], sp.img.w, sp.img.h, thr);
+      });
+      if (pick) { selectShape(pick.id); return; }
+      setCommitMsg(uiText("Click on a Linear segment to split it."));
+      return;
+    }
     const { s, sp, hit, corners } = best;
     const pieces = splitLineAt(corners, false, hit);
     if (!pieces) { setCommitMsg(uiText("Too close to a corner or an end to split there — pick a point further along.")); return; }
