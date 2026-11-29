@@ -5906,12 +5906,28 @@ export default function TakeoffCanvas() {
     const el = insGhostRef.current;
     if (!el) return;
     const off = () => { el.style.display = "none"; };
-    if (tool !== "select" || panRef.current || dragRef.current || pendingClickRef.current || status !== "ready") return off();
-    const hit = edgeInsertHitAt(toImage(e.clientX, e.clientY));
-    if (!hit) return off();
+    const splitting = tool === "split";
+    if ((tool !== "select" && !splitting) || panRef.current || dragRef.current || pendingClickRef.current || status !== "ready") return off();
+    const pt = toImage(e.clientX, e.clientY);
+    let qx, qy;
+    if (splitting) {
+      // Split Segment: the red (−) sits on the exact cut point of the segment under the cursor
+      const target = splitTargetAt(pt);
+      if (!target) return off();
+      qx = target.hit.point[0] + target.sp.xOffset;
+      qy = target.hit.point[1];
+      el.textContent = "−";
+      el.style.background = "#d62828";
+    } else {
+      const hit = edgeInsertHitAt(pt);
+      if (!hit) return off();
+      qx = hit.qx; qy = hit.qy;
+      el.textContent = "+";
+      el.style.background = "#1f3fc7";
+    }
     const t = tfRef.current;
-    el.style.left = `${hit.qx * t.scale + t.x - 8}px`;
-    el.style.top = `${hit.qy * t.scale + t.y - 8}px`;
+    el.style.left = `${qx * t.scale + t.x - 8}px`;
+    el.style.top = `${qy * t.scale + t.y - 8}px`;
     el.style.display = "flex";
   }
   // STACK-style hover readout: small, follows the cursor, gone on hover-off
@@ -6006,7 +6022,7 @@ export default function TakeoffCanvas() {
       }
     }
     updateHover(e);
-    if (tool === "select") updateInsGhost(e);
+    if (tool === "select" || tool === "split") updateInsGhost(e);
     // One-Click proposal editing: dragging a corner/edge grip, else revealing
     // handles on the region under the cursor. Both work in panel-LOCAL px.
     if (ocDragRef.current) { ocDragMove(e); return; }
@@ -6532,7 +6548,9 @@ export default function TakeoffCanvas() {
   // nearest point on its line. The shape is replaced by its two pieces in ONE undo
   // step. Pieces keep the sheet, condition, label, origin and style of the original;
   // no condition is created. Their length comes from the sheet's scale.
-  function splitSegmentAt(p) {
+  // The Linear segment under a stage point, and the exact point the split would cut at.
+  // Shared by the hover indicator and the click, so what the user sees is what is cut.
+  function splitTargetAt(p) {
     const thr = 8 / tfRef.current.scale;
     let best = null;
     for (const s of shapes) {
@@ -6543,6 +6561,10 @@ export default function TakeoffCanvas() {
       const hit = nearestOnLine(corners, false, [p[0] - sp.xOffset, p[1]]);
       if (hit && hit.dist <= thr && (!best || hit.dist < best.hit.dist)) best = { s, sp, hit, corners };
     }
+    return best;
+  }
+  function splitSegmentAt(p) {
+    const best = splitTargetAt(p);
     if (!best) { setCommitMsg(uiText("Click on a Linear segment to split it.")); return; }
     const { s, sp, hit, corners } = best;
     const pieces = splitLineAt(corners, false, hit);
