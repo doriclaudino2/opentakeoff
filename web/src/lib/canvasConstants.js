@@ -84,6 +84,7 @@ export const CUT_TOOLS = [
 // picked area into a Linear measurement of its outer boundary (no tracing).
 export const ADD_ON_TOOLS = [
   { id: "area-perimeter", icon: "areaPerimeter", label: "Area to Perimeter" },
+  { id: "split", icon: "split", label: "Split Segment" },
 ];
 export const MARKUP_TOOLS = [
   { id: "highlighter", icon: "highlighter", label: "Highlighter", shortcut: "H" },

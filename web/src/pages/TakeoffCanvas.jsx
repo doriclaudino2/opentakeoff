@@ -163,6 +163,7 @@ import { DRAW_STYLES, DRAW_STYLE_IDS, resolveDrawStyle, markerPath, drawDashFor,
 import { getDraftOutline, setDraftOutline, onDraftOutlineChange } from "../lib/draftOutline.js";
 import { flattenCurve } from "../lib/curve.js";
 import { areaBoundaryStagePoints, nextPerimeterLabel } from "../lib/areaPerimeter.ts";
+import { nearestOnLine, splitLineAt, shapeCornersPx } from "../lib/linearSplit.ts";
 import { flattenArcRing, arcPathD, arcLength } from "../lib/arc.js";
 // Notes are ink on the sheet (lib/markupText): sized in page points, wrapped at
 // three inches, floored for legibility on screen — the Marked Set burns the
@@ -5163,6 +5164,7 @@ export default function TakeoffCanvas() {
     if (tool === "calibrate") setCalib((c) => (c.length >= 2 ? [p] : [...c, p]));
     else if (tool === "check") setCheck((c) => (c.length >= 2 ? [p] : [...c, p]));
     else if (tool === "area-perimeter") areaPerimeterAt(p);
+    else if (tool === "split") splitSegmentAt(p);
     else if (tool === "oneclick") oneClickAt(p, !!(ev && ev.altKey), undefined, !!(ev && ev.shiftKey));
     // ⌥-click on an area/deduct trace drops a CURVE point (#284): the boundary
     // bends through it instead of turning a corner at it. Every other
@@ -6525,6 +6527,38 @@ export default function TakeoffCanvas() {
       agentStateRef.current = { ...agentStateRef.current, conditions: agentStateRef.current.conditions.filter((c) => c.id !== cond.id) };
       setConditions((prev) => prev.filter((c) => c.id !== cond.id));
     }
+  }
+  // Split Segment: the click picks the Linear under the cursor and snaps to the
+  // nearest point on its line. The shape is replaced by its two pieces in ONE undo
+  // step. Pieces keep the sheet, condition, label, origin and style of the original;
+  // no condition is created. Their length comes from the sheet's scale.
+  function splitSegmentAt(p) {
+    const thr = 8 / tfRef.current.scale;
+    let best = null;
+    for (const s of shapes) {
+      if (s.measure_role !== "linear") continue;
+      const sp = panelByKey(s.sheet_id);
+      if (!sp) continue;
+      const corners = shapeCornersPx(s.verts_norm || [], sp.img.w, sp.img.h, !!s.curved);
+      const hit = nearestOnLine(corners, false, [p[0] - sp.xOffset, p[1]]);
+      if (hit && hit.dist <= thr && (!best || hit.dist < best.hit.dist)) best = { s, sp, hit, corners };
+    }
+    if (!best) { setCommitMsg(uiText("Click on a Linear segment to split it.")); return; }
+    const { s, sp, hit, corners } = best;
+    const pieces = splitLineAt(corners, false, hit);
+    if (!pieces) { setCommitMsg(uiText("Too close to a corner or an end to split there — pick a point further along.")); return; }
+    const upp = uppFor(sp.key);
+    if (!upp) { setCommitMsg(uiText(`Set the scale for ${labelFor(sp)} first.`)); return; }
+    const cond = conditions.find((c) => c.id === s.condition_id) || null;
+    // what each piece keeps: everything of the original except its identity, its
+    // stored metrics, and any curve (a piece is a straight run)
+    const keep = { ...s };
+    delete keep.id; delete keep.created_at; delete keep.computed; delete keep.curved; delete keep.verts_norm;
+    const built = pieces.map((line) => {
+      const draft = { ...keep, measure_role: "linear", verts_norm: line.map(([x, y]) => [x / sp.img.w, y / sp.img.h]) };
+      return { ...draft, computed: computeShapeMetrics(draft, sp.img, upp, cond) };
+    });
+    dispatchShape({ type: "swap", ids: [s.id], pieces: built });
   }
   // condOverride: a condition object to book the shape to instead of the active one
   // (Area to Perimeter passes its own new Linear condition, so the active one is untouched).

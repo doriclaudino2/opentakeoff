@@ -84,6 +84,7 @@ export const PROVENANCE_POLICY = {
   delete: "no stamp; counted per origin.method unless noCount",
   replace: "no stamp, no counted, no undo entry (whole-array non-edit)",
   review: "origin.reviewed → true + accepted_ts per still-pending shape; restore puts the prior origin back verbatim",
+  swap: "Split Segment: removes the shapes in ids and puts pieces in their place, ONE undo entry; pieces mint id + created_at (restore keeps them verbatim); no stamp, nothing counts",
   ruleApply: "add semantics (created_at + id mint per shape, ONE undo entry per batch); caller-built rule_v1 origin carries rule_id + seed_shape_id",
   cutout: "#137 — mints the deduct (id + created_at) AND patches its parent's verts_norm/verts_norm_holes/computed as ONE undo entry; parent patch stamps nothing, nothing counts; restore unmints the deduct and reverts the parent verbatim. `runs` carries the OPEN-RUN half of the same ring — wall tile and base are polylines, so the deduct CLIPS them (patch + mint the far side of a middle cut + delete a run swallowed whole) inside this one entry, and a ring that crosses only runs mints no deduct at all",
   rollcut: "#136 — NO stamp: a manual roll-cut override (slide/resize/reorder/reset) writes LAYOUT metadata (shape.roll_layout) over the shape, never its geometry or provenance; a row without roll_layout clears the key; `prev` (grab-time rows) builds the inverse when a live preview already wrote the final state",
@@ -294,6 +295,23 @@ export function applyShapeCommand(shapes, cmd) {
         res.counted = counted;
       }
       return res;
+    }
+    case "swap": {
+      // Split Segment. ids = the shapes to take out; pieces = what goes in, at the
+      // place the first removed shape held. The inverse (restore: true) takes the
+      // pieces out again and puts the originals back verbatim: one undo entry.
+      const removeSet = new Set(cmd.ids);
+      const firstIdx = shapes.findIndex((s) => removeSet.has(s.id));
+      if (firstIdx < 0) return { shapes, inverse: null };
+      const removed = shapes.filter((s) => removeSet.has(s.id));
+      const pieces = cmd.restore ? cmd.pieces : cmd.pieces.map((p) => {
+        const { id, created_at, ...rest } = p;
+        return { id: id || `shp-${mintUuid()}`, created_at: created_at || nowIso(), ...rest, ...mintAuthor(rest) };
+      });
+      const kept = shapes.filter((s) => !removeSet.has(s.id));
+      const pos = shapes.slice(0, firstIdx).filter((s) => !removeSet.has(s.id)).length;
+      const next = [...kept.slice(0, pos), ...pieces, ...kept.slice(pos)];
+      return { shapes: next, inverse: { type: "swap", ids: pieces.map((p) => p.id), pieces: removed, restore: true } };
     }
     case "replace":
       // Whole-array non-edit (hydrate / revision restore / rescale re-price):
