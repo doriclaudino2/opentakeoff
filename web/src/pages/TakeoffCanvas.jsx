@@ -141,7 +141,7 @@ import { deriveTransitionRuns, transitionRefusal } from "../lib/transitions";
 import { conditionTotals, verticalWallSf, downloadText } from "../lib/totals.js";
 import { rotatePdfPage, reorderPdfPages, deletePdfPage, extractPdfPages, mergePdfDocuments, insertPdfPages } from "../lib/pdfPageTools.ts";
 import { rotateTakeoffOnSheet, remapWorkspaceState, buildKeyRemap, formatSheetKey } from "../lib/pageTransforms.ts";
-import { measurementBreakdown } from "../lib/measurementBreakdown.js";
+import { conditionMeasurementRows } from "../lib/measurementBreakdown.js";
 import { shapesInZone } from "../lib/zone.js";
 import { sanitizeSheetLevels } from "../lib/sheetLevels.js";
 import { sanitizeConditionColumns, sanitizeConditionAttrs, renameColumnValue, columnLabel } from "../lib/conditionColumns.js";
@@ -10282,7 +10282,7 @@ export default function TakeoffCanvas() {
   const vertTotal = verticalWallSf(visibleShapes, activeCond, aCond?.height_ft, condMult);
   // the tally under the total: every linear run and wall of the active
   // condition on the visible sheets, in draw order (lib/measurementBreakdown)
-  const tally = useMemo(() => measurementBreakdown(visibleShapes, activeCond, aCond), [visibleShapes, activeCond, aCond]);
+  const cardRows = useMemo(() => conditionMeasurementRows(visibleShapes, activeCond, aCond), [visibleShapes, activeCond, aCond]);
   const num = (v, d = 1) => v.toLocaleString(undefined, { maximumFractionDigits: d });
   // unit-system display edge: internal math is always feet (lib/units.ts)
   const fa = (sf, d = 1) => `${num(areaVal(sf, units), d)} ${areaUnit(units)}`;
@@ -12182,41 +12182,60 @@ export default function TakeoffCanvas() {
         })()}
         <div style={{ height: 1, background: "var(--divider-soft)", margin: "8px 0" }} />
           <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: 0.4, opacity: 0.5 }}>{finishLabel(aCond?.finish_tag || "—")} {uiText("total (")}{uiText(condRow?.shape_count || 0)}{uiText(condMult > 1 ? ` ×${condMult}` : "")})</div>
+          {condTotal !== 0 && <div style={{ fontSize: 12.5, color: "var(--ink-secondary)", marginTop: 6 }}>{uiText("Total Area")}</div>}
           {condTotal !== 0 && <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>{uiText(num(areaVal(condTotal, units)))} <span style={{ fontSize: 12, fontWeight: 600 }}>{uiText(areaUnit(units))}</span> {units === "imperial" && <span style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-secondary)" }}>· {uiText(num(condTotal / 9))} {uiText("SY")}</span>}</div>}
-          {perimTotal > 0 && <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>{uiText(num(lenVal(perimTotal, units)))} <span style={{ fontSize: 12, fontWeight: 600 }}>{uiText(lenUnit(units))} {uiText("perimeter")}</span></div>}
           {wallTotal > 0 && <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>{uiText(num(areaVal(wallTotal, units)))} <span style={{ fontSize: 12, fontWeight: 600 }}>{uiText(areaUnit(units))} {uiText("wall")}</span></div>}
           {borderTotal > 0 && <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>{uiText(num(areaVal(borderTotal, units)))} <span style={{ fontSize: 12, fontWeight: 600 }}>{uiText(areaUnit(units))} {uiText("border")}</span></div>}
-          {lfTotal > 0 && <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>{uiText(num(lenVal(lfTotal, units)))} <span style={{ fontSize: 12, fontWeight: 600 }}>{uiText(lenUnit(units))}</span></div>}
+          {(perimTotal + lfTotal) > 0 && (
+            <>
+              <div style={{ fontSize: 12.5, color: "var(--ink-secondary)", marginTop: 6 }}>{uiText("Total Linear")}</div>
+              <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>{uiText(num(lenVal(perimTotal + lfTotal, units)))} <span style={{ fontSize: 12, fontWeight: 600 }}>{uiText(lenUnit(units))}</span></div>
+              {perimTotal > 0 && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "var(--ink-muted)", marginTop: 4 }}><span>{uiText("Area Perimeters")}</span><span>{uiText(fl(perimTotal))}</span></div>}
+              {lfTotal > 0 && <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "var(--ink-muted)", marginTop: 2 }}><span>{uiText("Linear Measurements")}</span><span>{uiText(fl(lfTotal))}</span></div>}
+            </>
+          )}
           {countTotal > 0 && <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>{uiText(num(countTotal, 0))} <span style={{ fontSize: 12, fontWeight: 600 }}>{uiText("EA")}</span></div>}
           {vertTotal > 0 && <div style={{ fontSize: 11.5, color: "var(--ink-muted)", marginTop: 2 }} title={uiText("Display only — floor-area perimeters × this condition's height (not committed)")}>{uiText(fa(vertTotal))} {uiText("vert (perim × H)")}</div>}
         {condTotal === 0 && lfTotal === 0 && countTotal === 0 && wallTotal === 0 && borderTotal === 0 && <div style={{ fontSize: 12.5, color: "var(--ink-muted)", marginTop: 2 }}>—</div>}
-        {tally.length > 0 && (
+        {cardRows.length > 0 && (
           <>
-              <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: 0.4, opacity: 0.5, marginTop: 8 }}>{uiText("Measurements")}</div>
+              <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: 0.4, opacity: 0.5, marginTop: 8 }}>{uiText("Measurements")} ({cardRows.length})</div>
             <div style={{ fontFamily: "var(--f-mono)", fontSize: 11.5, lineHeight: 1.5, marginTop: 2 }}>
-              {tally.map((r) => (
-                <div key={r.id} onMouseEnter={() => setCardHoverId(r.id)} onMouseLeave={() => setCardHoverId(null)} style={{ display: "flex", gap: 6, whiteSpace: "nowrap", alignItems: "center" }}>
+              {cardRows.map((r) => {
+                const isSel = r.id === selectedId;
+                const rowSh = shapes.find((x) => x.id === r.id);
+                const btn = { border: "none", background: "none", cursor: "pointer", padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, height: 16 };
+                return (
+                  <div key={r.id} onMouseEnter={() => setCardHoverId(r.id)} onMouseLeave={() => setCardHoverId(null)}
+                    style={{ display: "grid", gridTemplateColumns: "22px 1fr 16px 16px 16px", alignItems: "center", gap: 4, whiteSpace: "nowrap", background: isSel ? "var(--tint-select)" : "transparent", padding: "1px 2px" }}>
                     <span style={{ opacity: 0.45 }}>{uiText(String(r.n).padStart(2, "0"))}</span>
-                  <span>
-                      {uiText(fl(r.lf))}
-                    {r.role === "wall"
-                        ? <> × {uiText(num(heightVal(r.h, units), 2))} {uiText(heightUnit(units))} = {uiText(fa(r.sf))}</>
-                      : r.vert > 0
-                          ? <span style={{ color: "var(--ink-muted)" }}> = {uiText(fl(r.plan))} {uiText("plan + ")}{uiText(fl(r.vert))} {uiText("vert")}</span>
-                          : <span style={{ color: "var(--ink-muted)" }}> {uiText("linear")}</span>}
-                  </span>
-                  {r.role === "linear" && (
-                    <button type="button" title={uiText("Split at midpoint — two equal lengths")} aria-label={uiText("Split at midpoint")}
-                      onClick={() => { const s = shapes.find((x) => x.id === r.id); const sp = s ? panelByKey(s.sheet_id) : null; if (s && sp) splitLineAtMidpoint(s, sp); }}
-                      style={{ border: "none", background: "none", cursor: "pointer", color: "var(--ink-muted)", padding: "0 2px", display: "inline-flex", alignItems: "center" }}>
-                      <Icon name="splitMid" size={12} />
+                    <span>
+                      {r.role === "area"
+                        ? <>{uiText(fa(r.sf))} · {uiText(fl(r.lf))} <span style={{ color: "var(--ink-muted)" }}>{uiText("perim")}</span></>
+                        : r.role === "wall"
+                          ? <>{uiText(fl(r.lf))} × {uiText(num(heightVal(r.h, units), 2))} {uiText(heightUnit(units))} = {uiText(fa(r.sf))}</>
+                          : r.vert > 0
+                            ? <>{uiText(fl(r.lf))} <span style={{ color: "var(--ink-muted)" }}>= {uiText(fl(r.plan))} {uiText("plan + ")}{uiText(fl(r.vert))} {uiText("vert")}</span></>
+                            : <>{uiText(fl(r.lf))} <span style={{ color: "var(--ink-muted)" }}>{uiText("linear")}</span></>}
+                    </span>
+                    <button type="button" title={uiText("Select this measurement — same as clicking it on the plan")} aria-label={uiText("Select measurement")}
+                      onClick={() => { if (tool !== "select") setTool("select"); selectShape(r.id); }}
+                      style={{ ...btn, color: isSel ? "var(--cobalt)" : "var(--ink-muted)" }}>
+                      <Icon name="pointer" size={12} />
                     </button>
-                  )}
-                  <button type="button" title={uiText("Delete this measurement")} aria-label={uiText("Delete measurement")}
-                    onClick={() => { if (selectedId === r.id) setSelectedId(null); dispatchShape({ type: "delete", ids: [r.id] }); }}
-                    style={{ border: "none", background: "none", cursor: "pointer", color: "var(--ink-muted)", padding: "0 2px", fontSize: 12, lineHeight: 1 }}>×</button>
-                </div>
-              ))}
+                    {r.role === "linear" ? (
+                      <button type="button" title={uiText("Split at midpoint — two equal lengths")} aria-label={uiText("Split at midpoint")}
+                        onClick={() => { if (rowSh) { const sp = panelByKey(rowSh.sheet_id); if (sp) splitLineAtMidpoint(rowSh, sp); } }}
+                        style={{ ...btn, color: "var(--ink-muted)" }}>
+                        <Icon name="splitMid" size={12} />
+                      </button>
+                    ) : <span />}
+                    <button type="button" title={uiText("Delete this measurement")} aria-label={uiText("Delete measurement")}
+                      onClick={() => { if (selectedId === r.id) setSelectedId(null); dispatchShape({ type: "delete", ids: [r.id] }); }}
+                      style={{ ...btn, color: "var(--ink-muted)", fontSize: 13, lineHeight: 1 }}>×</button>
+                  </div>
+                );
+              })}
             </div>
           </>
         )}

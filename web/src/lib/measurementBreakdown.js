@@ -30,3 +30,24 @@ export function measurementBreakdown(shapes, conditionId, cond) {
   }
   return rows;
 }
+
+/**
+ * The Measurements list of the card: every measurement of ONE condition, in draw
+ * order, numbered from 1. Area rows (floor areas) carry their SF and their
+ * perimeter; linear and wall rows come from measurementBreakdown unchanged.
+ * Deducts and counts are not listed here.
+ */
+export function conditionMeasurementRows(shapes, conditionId, cond) {
+  const rows = [];
+  for (const s of shapes || []) {
+    if (!s || s.condition_id !== conditionId) continue;
+    if (s.measure_role === "floor_area") {
+      const c = s.computed || {};
+      rows.push({ id: s.id, role: "area", sf: c.area_sf || 0, lf: c.perimeter_lf || 0, h: 0 });
+    } else {
+      const [row] = measurementBreakdown([s], conditionId, cond);
+      if (row) rows.push(row);
+    }
+  }
+  return rows.map((r, i) => ({ ...r, n: i + 1 }));
+}
