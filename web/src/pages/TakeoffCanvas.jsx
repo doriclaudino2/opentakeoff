@@ -6656,18 +6656,39 @@ export default function TakeoffCanvas() {
   function checkAreaOverlap(added, sp, upp) {
     setOverlapOffer(null);
     if (!added || added.measure_role !== "floor_area" || !sp || !upp) return;
-    const earlier = shapes
-      .filter((s) => s.id !== added.id && s.measure_role === "floor_area" && s.sheet_id === added.sheet_id && s.condition_id === added.condition_id)
-      .map((s) => shapeCornersPx(s.verts_norm || [], sp.img.w, sp.img.h, !!s.curved));
-    const r = overlapWithEarlier(shapeCornersPx(added.verts_norm || [], sp.img.w, sp.img.h, !!added.curved), earlier);
+    const ringOf = (s) => shapeCornersPx(s.verts_norm || [], sp.img.w, sp.img.h, !!s.curved);
+    const newRing = ringOf(added);
+    const candidates = shapes.filter((s) => s.id !== added.id && s.measure_role === "floor_area" && s.sheet_id === added.sheet_id && s.condition_id === added.condition_id);
+    const r = overlapWithEarlier(newRing, candidates.map(ringOf));
     if (!r) return;
     const sf = +(r.overlapPx * upp * upp).toFixed(1);
     if (sf < 1) return;
+    // Union both: the new area plus every earlier area it touches, as one area (same rules as Union Areas)
+    const touching = candidates.filter((s) => overlapWithEarlier(newRing, [ringOf(s)]));
+    const withHoles = touching.some((s) => (s.verts_norm_holes || []).length);
+    const union = !withHoles && touching.length ? unionAreaRings([newRing, ...touching.map(ringOf)]) : null;
     const cond = condById[added.condition_id];
     setOverlapOffer({
       shape: added, sp, upp, sf, trimmed: r.trimmed, empty: r.empty,
+      union, unionIds: touching.map((s) => s.id), unionReason: withHoles ? "An earlier area has a cutout, so they cannot be unioned yet." : !union ? "These areas do not form one piece, so they cannot be unioned." : "",
       cond: cond?.finish_tag || cond?.name || "area", sheet: labelFor(sp), asking: false, reason: "",
     });
+  }
+  // Union both: the new area and the earlier areas it overlaps become ONE floor area, one undo step.
+  function unionBoth() {
+    const o = overlapOffer;
+    if (!o || !o.union) return;
+    const { shape: s, sp, upp, union, unionIds, sf } = o;
+    const { id: _id, created_at: _at, ...rest } = s;
+    const piece = {
+      ...rest,
+      verts_norm: union.outer.map(([x, y]) => [x / sp.img.w, y / sp.img.h]),
+      computed: { area_sf: +(union.area * upp * upp).toFixed(2), perimeter_lf: +(union.perim * upp).toFixed(2) },
+      origin: { method: "manual" },
+    };
+    dispatchShape({ type: "swap", ids: [s.id, ...unionIds], pieces: [piece] });
+    setOverlapOffer(null);
+    setCommitMsg(uiText(`Unioned ${unionIds.length + 1} areas into one. The overlap of ${sf} SF counts once.`));
   }
   function keepBothOverlap() { setOverlapOffer(null); }
   function trimOverlap() {
@@ -12082,6 +12103,10 @@ export default function TakeoffCanvas() {
                 title={uiText(overlapOffer.empty ? "The new area is fully inside an earlier one, so nothing is left to keep." : overlapOffer.trimmed ? "Cut the overlap out of the new area." : "A trim would leave a hole or two pieces, so it cannot be one area.")}
                 style={{ padding: "4px 12px", background: overlapOffer.trimmed ? "var(--cobalt)" : "var(--paper)", border: "1px solid var(--cobalt)", color: overlapOffer.trimmed ? "var(--paper-bright)" : "var(--ink-faint)", fontSize: 12, fontWeight: 600, cursor: overlapOffer.trimmed ? "pointer" : "not-allowed" }}>
                 {uiText("Trim mine")}</button>
+              <button onClick={unionBoth} disabled={!overlapOffer.union}
+                title={uiText(overlapOffer.union ? "Make the new area and the areas it overlaps one area." : overlapOffer.unionReason)}
+                style={{ padding: "4px 12px", background: overlapOffer.union ? "var(--cobalt)" : "var(--paper)", border: "1px solid var(--cobalt)", color: overlapOffer.union ? "var(--paper-bright)" : "var(--ink-faint)", fontSize: 12, fontWeight: 600, cursor: overlapOffer.union ? "pointer" : "not-allowed" }}>
+                {uiText("Union both")}</button>
               <button onClick={askOverlapReason}
                 style={{ padding: "4px 12px", background: "var(--paper-bright)", border: "1.5px solid var(--cobalt)", color: "var(--cobalt)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
                 {uiText("It's intentional")}</button>
