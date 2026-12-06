@@ -165,6 +165,7 @@ import { flattenCurve } from "../lib/curve.js";
 import { areaBoundaryStagePoints } from "../lib/areaPerimeter.ts";
 import { nearestOnLine, splitLineAt, shapeCornersPx, midpointHit } from "../lib/linearSplit.ts";
 import { unionAreaRings } from "../lib/areaUnion.ts";
+import { overlapWithEarlier } from "../lib/areaOverlap.ts";
 import { flattenArcRing, arcPathD, arcLength } from "../lib/arc.js";
 // Notes are ink on the sheet (lib/markupText): sized in page points, wrapped at
 // three inches, floored for legibility on screen — the Marked Set burns the
@@ -845,6 +846,7 @@ export default function TakeoffCanvas() {
   // nothing commits until Apply dispatches ONE `ruleApply` command.
   const [rules, setRules] = useState([]);
   const [ruleOffer, setRuleOffer] = useState(null);   // { deduct, seed, tag }
+  const [overlapOffer, setOverlapOffer] = useState(null);   // { shape, sp, upp, sf, trimmed, empty, cond, sheet, asking, reason }
   const [ruleStage, setRuleStage] = useState(null);   // { rule, candidates, proposed_ts }
   // the rule banner's measured height while it shows: the Read page text
   // control (#471) stacks above it instead of under it
@@ -6518,6 +6520,7 @@ export default function TakeoffCanvas() {
       }
     }
     const res = dispatchShape({ type: "add", shapes: [shape] });
+    checkAreaOverlap(res.shapes[res.shapes.length - 1], tp, upp);
     // A Cut Out fully inside a same-condition room reads as a correction —
     // offer to make it a rule (#88). Detection only; nothing applies here.
     if (asDeduct) maybeOfferRule(res.shapes[res.shapes.length - 1], res.shapes);
@@ -6645,6 +6648,53 @@ export default function TakeoffCanvas() {
     };
     dispatchShape({ type: "swap", ids: picked.map((s) => s.id), pieces: [piece] });
     setUnionPicks([]);
+  }
+  // ── Overlap check ───────────────────────────────────────────────────────────
+  // A new floor area that overlaps an earlier floor area in the same condition, on the
+  // same sheet, is offered three ways: Keep both, Trim mine (cut the overlap out of the
+  // new area), or It's intentional (keep both, with the reason). Under 1 SF is ignored.
+  function checkAreaOverlap(added, sp, upp) {
+    setOverlapOffer(null);
+    if (!added || added.measure_role !== "floor_area" || !sp || !upp) return;
+    const earlier = shapes
+      .filter((s) => s.id !== added.id && s.measure_role === "floor_area" && s.sheet_id === added.sheet_id && s.condition_id === added.condition_id)
+      .map((s) => shapeCornersPx(s.verts_norm || [], sp.img.w, sp.img.h, !!s.curved));
+    const r = overlapWithEarlier(shapeCornersPx(added.verts_norm || [], sp.img.w, sp.img.h, !!added.curved), earlier);
+    if (!r) return;
+    const sf = +(r.overlapPx * upp * upp).toFixed(1);
+    if (sf < 1) return;
+    const cond = condById[added.condition_id];
+    setOverlapOffer({
+      shape: added, sp, upp, sf, trimmed: r.trimmed, empty: r.empty,
+      cond: cond?.finish_tag || cond?.name || "area", sheet: labelFor(sp), asking: false, reason: "",
+    });
+  }
+  function keepBothOverlap() { setOverlapOffer(null); }
+  function trimOverlap() {
+    const o = overlapOffer;
+    if (!o || !o.trimmed) return;
+    const { shape: s, sp, upp, trimmed, sf } = o;
+    const met = closedMetrics(trimmed);
+    // one undo step: the new area is swapped for its trimmed piece (same place, same origin)
+    const { id: _id, created_at: _at, ...rest } = s;
+    const piece = {
+      ...rest,
+      verts_norm: trimmed.map(([x, y]) => [x / sp.img.w, y / sp.img.h]),
+      computed: { area_sf: +(met.area * upp * upp).toFixed(2), perimeter_lf: +(met.perim * upp).toFixed(2) },
+    };
+    dispatchShape({ type: "swap", ids: [s.id], pieces: [piece] });
+    setOverlapOffer(null);
+    setCommitMsg(uiText(`Trimmed ${sf} SF of overlap from the new area.`));
+  }
+  function askOverlapReason() { setOverlapOffer((o) => (o ? { ...o, asking: true } : o)); }
+  function saveOverlapReason() {
+    const o = overlapOffer;
+    if (!o) return;
+    const reason = o.reason.trim();
+    if (!reason) { setCommitMsg(uiText("Write why the overlap is intentional.")); return; }
+    dispatchShape({ type: "overlapNote", id: o.shape.id, note: { reason, overlap_sf: o.sf, ts: nowIso() } });
+    setOverlapOffer(null);
+    setCommitMsg(uiText("Kept both areas. The reason is saved on the new area."));
   }
   // Split Line: cut one Linear at the point that halves its total length. Used by the
   // tool (click a Linear) and by the Measurements card's split button.
@@ -12019,6 +12069,41 @@ export default function TakeoffCanvas() {
             the staged batch's Apply/Cancel. Floats alone bottom-center (the
             transient commitMsg text lives in the status bar now); Dismiss/
             Cancel are always one click — a rule is never applied silently. */}
+      {overlapOffer && (
+        <div role="status" data-testid="overlap-offer" style={{ position: "absolute", left: "50%", bottom: dockBottom ? 70 : 14, transform: "translateX(-50%)", zIndex: Z.canvasUi, pointerEvents: "auto", display: "flex", flexDirection: "column", gap: 8, padding: "10px 14px", background: "var(--paper-bright)", border: "1.5px solid var(--c-warning, var(--c-danger))", boxShadow: "var(--shadow-1)", fontSize: 12.5, color: "var(--ink)", maxWidth: "82%" }}>
+          <span><b>{uiText(`Overlaps ${overlapOffer.sf} SF of an earlier ${overlapOffer.cond} on ${overlapOffer.sheet}.`)}</b></span>
+          {!overlapOffer.asking ? (<>
+            <span style={{ color: "var(--ink-muted)" }}>{uiText(`${overlapOffer.cond} measured twice over the same area.`)}</span>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button onClick={keepBothOverlap}
+                style={{ padding: "4px 12px", background: "var(--paper-bright)", border: "1px solid var(--ink-faint)", color: "var(--ink)", fontSize: 12, cursor: "pointer" }}>
+                {uiText("Keep both")}</button>
+              <button onClick={trimOverlap} disabled={!overlapOffer.trimmed}
+                title={uiText(overlapOffer.empty ? "The new area is fully inside an earlier one, so nothing is left to keep." : overlapOffer.trimmed ? "Cut the overlap out of the new area." : "A trim would leave a hole or two pieces, so it cannot be one area.")}
+                style={{ padding: "4px 12px", background: overlapOffer.trimmed ? "var(--cobalt)" : "var(--paper)", border: "1px solid var(--cobalt)", color: overlapOffer.trimmed ? "var(--paper-bright)" : "var(--ink-faint)", fontSize: 12, fontWeight: 600, cursor: overlapOffer.trimmed ? "pointer" : "not-allowed" }}>
+                {uiText("Trim mine")}</button>
+              <button onClick={askOverlapReason}
+                style={{ padding: "4px 12px", background: "var(--paper-bright)", border: "1.5px solid var(--cobalt)", color: "var(--cobalt)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                {uiText("It's intentional")}</button>
+            </div>
+          </>) : (<>
+            <span style={{ color: "var(--ink-muted)" }}>{uiText("Why is this overlap intentional?")}</span>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input autoFocus value={overlapOffer.reason} aria-label={uiText("Reason for the overlap")}
+                onChange={(e) => setOverlapOffer((o) => ({ ...o, reason: e.target.value }))}
+                onKeyDown={(e) => { if (e.key === "Enter") saveOverlapReason(); }}
+                placeholder={uiText("e.g. soffit above the floor, different finish")}
+                style={{ flex: 1, minWidth: 260, padding: "4px 8px", font: "inherit", color: "var(--ink)", background: "var(--paper-bright)", border: "1px solid var(--ink-faint)" }} />
+              <button onClick={saveOverlapReason}
+                style={{ padding: "4px 12px", background: "var(--cobalt)", border: "1px solid var(--cobalt)", color: "var(--paper-bright)", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                {uiText("Save reason")}</button>
+              <button onClick={() => setOverlapOffer((o) => ({ ...o, asking: false }))}
+                style={{ padding: "4px 12px", background: "var(--paper-bright)", border: "1px solid var(--ink-faint)", color: "var(--ink-muted)", fontSize: 12, cursor: "pointer" }}>
+                {uiText("Back")}</button>
+            </div>
+          </>)}
+        </div>
+      )}
       {(ruleOffer || ruleStage) && (
         <div ref={ruleBannerRef} style={{ position: "absolute", left: "50%", bottom: dockBottom ? 70 : 14, transform: "translateX(-50%)", zIndex: Z.canvasUi, display: "flex", flexDirection: "column-reverse", alignItems: "center", gap: 8, maxWidth: "82%", pointerEvents: "none" }}>
         {(ruleOffer || ruleStage) && (

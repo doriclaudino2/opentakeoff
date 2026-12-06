@@ -87,6 +87,7 @@ export const PROVENANCE_POLICY = {
   swap: "Split Segment: removes the shapes in ids and puts pieces in their place, ONE undo entry; pieces mint id + created_at (restore keeps them verbatim); no stamp, nothing counts",
   ruleApply: "add semantics (created_at + id mint per shape, ONE undo entry per batch); caller-built rule_v1 origin carries rule_id + seed_shape_id",
   cutout: "#137 — mints the deduct (id + created_at) AND patches its parent's verts_norm/verts_norm_holes/computed as ONE undo entry; parent patch stamps nothing, nothing counts; restore unmints the deduct and reverts the parent verbatim. `runs` carries the OPEN-RUN half of the same ring — wall tile and base are polylines, so the deduct CLIPS them (patch + mint the far side of a middle cut + delete a run swallowed whole) inside this one entry, and a ring that crosses only runs mints no deduct at all",
+  overlapNote: "NO stamp, nothing counts: origin.overlap = { reason, overlap_sf, ts } on the new area, or removed when note is null; ONE undo entry",
   rollcut: "#136 — NO stamp: a manual roll-cut override (slide/resize/reorder/reset) writes LAYOUT metadata (shape.roll_layout) over the shape, never its geometry or provenance; a row without roll_layout clears the key; `prev` (grab-time rows) builds the inverse when a live preview already wrote the final state",
 };
 
@@ -282,6 +283,20 @@ export function applyShapeCommand(shapes, cmd) {
         for (const id of cmd.ids) next = assignShapeLabel(next, id, cmd.value);
       }
       return { shapes: next, inverse };
+    }
+    case "overlapNote": {
+      // "It's intentional": the reason two areas overlap on purpose. Kept on
+      // origin.overlap. No provenance stamp, nothing counts. cmd.note = null removes it.
+      const target = shapes.find((s) => s.id === cmd.id);
+      if (!target) return { shapes, inverse: null };
+      const prev = target.origin && target.origin.overlap ? target.origin.overlap : null;
+      const next = shapes.map((s) => {
+        if (s.id !== cmd.id) return s;
+        const origin = { ...(s.origin || {}) };
+        if (cmd.note) origin.overlap = cmd.note; else delete origin.overlap;
+        return { ...s, origin };
+      });
+      return { shapes: next, inverse: { type: "overlapNote", id: cmd.id, note: prev } };
     }
     case "delete": {
       const idSet = new Set(cmd.ids);
