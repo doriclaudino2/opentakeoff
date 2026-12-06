@@ -165,7 +165,7 @@ import { flattenCurve } from "../lib/curve.js";
 import { areaBoundaryStagePoints } from "../lib/areaPerimeter.ts";
 import { nearestOnLine, splitLineAt, shapeCornersPx, midpointHit } from "../lib/linearSplit.ts";
 import { unionAreaRings } from "../lib/areaUnion.ts";
-import { overlapWithEarlier } from "../lib/areaOverlap.ts";
+import { overlapWithEarlier, unionPieces } from "../lib/areaOverlap.ts";
 import { flattenArcRing, arcPathD, arcLength } from "../lib/arc.js";
 // Notes are ink on the sheet (lib/markupText): sized in page points, wrapped at
 // three inches, floored for legibility on screen — the Marked Set burns the
@@ -6656,56 +6656,56 @@ export default function TakeoffCanvas() {
   function checkAreaOverlap(added, sp, upp) {
     setOverlapOffer(null);
     if (!added || added.measure_role !== "floor_area" || !sp || !upp) return;
-    const ringOf = (s) => shapeCornersPx(s.verts_norm || [], sp.img.w, sp.img.h, !!s.curved);
-    const newRing = ringOf(added);
+    const ringPx = (ring, curved) => shapeCornersPx(ring || [], sp.img.w, sp.img.h, !!curved);
+    const shapeOf = (s) => ({ outer: ringPx(s.verts_norm, s.curved), holes: (s.verts_norm_holes || []).map((h) => ringPx(h, false)) });
+    const newShape = shapeOf(added);
     const candidates = shapes.filter((s) => s.id !== added.id && s.measure_role === "floor_area" && s.sheet_id === added.sheet_id && s.condition_id === added.condition_id);
-    const r = overlapWithEarlier(newRing, candidates.map(ringOf));
+    const r = overlapWithEarlier(newShape, candidates.map(shapeOf));
     if (!r) return;
     const sf = +(r.overlapPx * upp * upp).toFixed(1);
     if (sf < 1) return;
-    // Union both: the new area plus every earlier area it touches, as one area (same rules as Union Areas)
-    const touching = candidates.filter((s) => overlapWithEarlier(newRing, [ringOf(s)]));
-    const withHoles = touching.some((s) => (s.verts_norm_holes || []).length);
-    const union = !withHoles && touching.length ? unionAreaRings([newRing, ...touching.map(ringOf)]) : null;
+    // Union both: the new area plus every earlier area it overlaps, as areas without holes
+    const touching = candidates.filter((s) => overlapWithEarlier(newShape, [shapeOf(s)]));
+    const union = touching.length ? unionPieces([newShape, ...touching.map(shapeOf)]) : null;
     const cond = condById[added.condition_id];
     setOverlapOffer({
-      shape: added, sp, upp, sf, trimmed: r.trimmed, empty: r.empty,
-      union, unionIds: touching.map((s) => s.id), unionReason: withHoles ? "An earlier area has a cutout, so they cannot be unioned yet." : !union ? "These areas do not form one piece, so they cannot be unioned." : "",
+      shape: added, sp, upp, sf, pieces: r.pieces, empty: r.empty,
+      union, unionIds: touching.map((s) => s.id),
       cond: cond?.finish_tag || cond?.name || "area", sheet: labelFor(sp), asking: false, reason: "",
     });
   }
-  // Union both: the new area and the earlier areas it overlaps become ONE floor area, one undo step.
+  // One floor area from a ring with no holes: the base shape's fields, new geometry and numbers.
+  function areaPiece(base, ring, sp, upp, origin) {
+    const { id: _id, created_at: _at, verts_norm_holes: _holes, curved: _curved, ...rest } = base;
+    const met = closedMetrics(ring);
+    return {
+      ...rest,
+      verts_norm: ring.map(([x, y]) => [x / sp.img.w, y / sp.img.h]),
+      computed: { area_sf: +(met.area * upp * upp).toFixed(2), perimeter_lf: +(met.perim * upp).toFixed(2) },
+      ...(origin ? { origin } : {}),
+    };
+  }
+  // Union both: the new area and the earlier areas it overlaps become floor areas without
+  // holes, one undo step. A cutout or a split shows up as several areas, not as a refusal.
   function unionBoth() {
     const o = overlapOffer;
     if (!o || !o.union) return;
     const { shape: s, sp, upp, union, unionIds, sf } = o;
-    const { id: _id, created_at: _at, ...rest } = s;
-    const piece = {
-      ...rest,
-      verts_norm: union.outer.map(([x, y]) => [x / sp.img.w, y / sp.img.h]),
-      computed: { area_sf: +(union.area * upp * upp).toFixed(2), perimeter_lf: +(union.perim * upp).toFixed(2) },
-      origin: { method: "manual" },
-    };
-    dispatchShape({ type: "swap", ids: [s.id, ...unionIds], pieces: [piece] });
+    const made = union.pieces.map((ring) => areaPiece(s, ring, sp, upp, { method: "manual" }));
+    dispatchShape({ type: "swap", ids: [s.id, ...unionIds], pieces: made });
     setOverlapOffer(null);
-    setCommitMsg(uiText(`Unioned ${unionIds.length + 1} areas into one. The overlap of ${sf} SF counts once.`));
+    setCommitMsg(uiText(`Unioned into ${made.length} area${made.length === 1 ? "" : "s"}. The overlap of ${sf} SF counts once.`));
   }
   function keepBothOverlap() { setOverlapOffer(null); }
   function trimOverlap() {
     const o = overlapOffer;
-    if (!o || !o.trimmed) return;
-    const { shape: s, sp, upp, trimmed, sf } = o;
-    const met = closedMetrics(trimmed);
-    // one undo step: the new area is swapped for its trimmed piece (same place, same origin)
-    const { id: _id, created_at: _at, ...rest } = s;
-    const piece = {
-      ...rest,
-      verts_norm: trimmed.map(([x, y]) => [x / sp.img.w, y / sp.img.h]),
-      computed: { area_sf: +(met.area * upp * upp).toFixed(2), perimeter_lf: +(met.perim * upp).toFixed(2) },
-    };
-    dispatchShape({ type: "swap", ids: [s.id], pieces: [piece] });
+    if (!o || !o.pieces.length) return;
+    const { shape: s, sp, upp, pieces, sf } = o;
+    // one undo step: the new area is swapped for its pieces (same place, same origin)
+    const made = pieces.map((ring) => areaPiece(s, ring, sp, upp, s.origin));
+    dispatchShape({ type: "swap", ids: [s.id], pieces: made });
     setOverlapOffer(null);
-    setCommitMsg(uiText(`Trimmed ${sf} SF of overlap from the new area.`));
+    setCommitMsg(uiText(`Trimmed ${sf} SF of overlap. The new area is now ${made.length} area${made.length === 1 ? "" : "s"}.`));
   }
   function askOverlapReason() { setOverlapOffer((o) => (o ? { ...o, asking: true } : o)); }
   function saveOverlapReason() {
@@ -12099,12 +12099,12 @@ export default function TakeoffCanvas() {
               <button onClick={keepBothOverlap}
                 style={{ padding: "4px 12px", background: "var(--paper-bright)", border: "1px solid var(--ink-faint)", color: "var(--ink)", fontSize: 12, cursor: "pointer" }}>
                 {uiText("Keep both")}</button>
-              <button onClick={trimOverlap} disabled={!overlapOffer.trimmed}
-                title={uiText(overlapOffer.empty ? "The new area is fully inside an earlier one, so nothing is left to keep." : overlapOffer.trimmed ? "Cut the overlap out of the new area." : "A trim would leave a hole or two pieces, so it cannot be one area.")}
-                style={{ padding: "4px 12px", background: overlapOffer.trimmed ? "var(--cobalt)" : "var(--paper)", border: "1px solid var(--cobalt)", color: overlapOffer.trimmed ? "var(--paper-bright)" : "var(--ink-faint)", fontSize: 12, fontWeight: 600, cursor: overlapOffer.trimmed ? "pointer" : "not-allowed" }}>
+              <button onClick={trimOverlap} disabled={!overlapOffer.pieces.length}
+                title={uiText(overlapOffer.empty ? "The new area is fully inside an earlier one, so nothing is left to keep." : "Cut the overlap out of the new area. A cutout or a split becomes several areas.")}
+                style={{ padding: "4px 12px", background: overlapOffer.pieces.length ? "var(--cobalt)" : "var(--paper)", border: "1px solid var(--cobalt)", color: overlapOffer.pieces.length ? "var(--paper-bright)" : "var(--ink-faint)", fontSize: 12, fontWeight: 600, cursor: overlapOffer.pieces.length ? "pointer" : "not-allowed" }}>
                 {uiText("Trim mine")}</button>
               <button onClick={unionBoth} disabled={!overlapOffer.union}
-                title={uiText(overlapOffer.union ? "Make the new area and the areas it overlaps one area." : overlapOffer.unionReason)}
+                title={uiText(overlapOffer.union ? "Make the new area and the areas it overlaps into floor areas. A cutout or a split becomes several areas." : "Nothing to union.")}
                 style={{ padding: "4px 12px", background: overlapOffer.union ? "var(--cobalt)" : "var(--paper)", border: "1px solid var(--cobalt)", color: overlapOffer.union ? "var(--paper-bright)" : "var(--ink-faint)", fontSize: 12, fontWeight: 600, cursor: overlapOffer.union ? "pointer" : "not-allowed" }}>
                 {uiText("Union both")}</button>
               <button onClick={askOverlapReason}
