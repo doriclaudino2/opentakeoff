@@ -1,6 +1,6 @@
 import { calibratedScaleLabel } from '../lib/calibratedScaleLabel.js';
 import { finishLabel, formatMessage, localizeText as uiText, toolFaceLabel, scaleGroups, scaleRatioLabel, measurementCount } from "../lib/i18n/core.js";
-import { useTranslation, LanguageSwitcher } from "../lib/i18n/index.jsx";
+import { useTranslation } from "../lib/i18n/index.jsx";
 import { useAnnotationWorkbench } from '../components/AnnotationWorkbench.jsx';
 import { nativeTextRuns, markupPatch, applyMarkupPatch } from '../lib/annotationTools.js';
 import ReferencePins, { PinButton } from "../components/ReferencePins.jsx";
@@ -12479,7 +12479,7 @@ export default function TakeoffCanvas() {
           action={finishOk && <button type="button" className="cd-btn" style={{ flex: "0 0 auto", marginLeft: 6 }} onClick={finishShape}>{tr("Finish")} ({poly.length})</button>}
           onList={() => setShowReport(true)} total={estTotal} onEstimate={openEstimate}
           moreItems={moreItems}
-          onBell={() => setAgentOpen((v) => !v)} pending={pendingN} languageControl={<LanguageSwitcher />} />;
+          onBell={() => setAgentOpen((v) => !v)} pending={pendingN} />;
       })()}
       {workspaceLayout && !workspaceArrangement.readout && selShape?.measure_role === "surface_area" && <div className="calm-property-editor"><label>{tr("Selected wall height")} <input aria-label={tr("Selected wall height")} type="number" min="0" step={heightStep(units)} value={shapeHDraft ?? dimInputStr(selShape.height_ft, units, "height")} onChange={(e) => { setShapeHDraft(e.target.value); setShapeHeight(e.target.value); }} onBlur={() => { if (shapeHDraft != null) setShapeHeight(shapeHDraft); setShapeHDraft(null); }} /></label><span>{uiText(heightUnit(units))} → {uiText(fa(selShape.computed?.area_sf || 0))}</span><button type="button" onClick={clearShapeHeight}>{tr("Use condition height")}</button></div>}
       {workspaceLayout && !workspaceArrangement.readout && selShape && (selShape.measure_role || "floor_area") === "floor_area" && isCeilingCondition(condById[selShape.condition_id]) && <div className="calm-property-editor"><label>Selected ceiling AFF <input name="shape-ceiling-ft" aria-label="Selected ceiling height" type="number" min="0" step={heightStep(units)} value={selShape.ceiling_ft != null ? dimInputStr(selShape.ceiling_ft, units, "height") : ""} placeholder={condById[selShape.condition_id]?.ceiling_ft ? dimInputStr(condById[selShape.condition_id].ceiling_ft, units, "height") : "condition"} onChange={(e) => setShapeCeiling(e.target.value)} /></label><span>{heightUnit(units)} · 3D only (a soffit) · blank = the condition</span></div>}
@@ -12646,7 +12646,6 @@ export default function TakeoffCanvas() {
             <div style={{ flex: 1 }} />
           </div>
           <span data-topbar-pinned style={{ display: "inline-flex", alignItems: "center", gap: 7, flexShrink: 0, paddingTop: 16 }}>
-        {!workspaceLayout && <LanguageSwitcher />}
         {cluster(`${tr("Scale")} — ${labelFor(focusPanel)}`,
               <>
                 <button onClick={() => setUnits((u) => (u === "metric" ? "imperial" : "metric"))}

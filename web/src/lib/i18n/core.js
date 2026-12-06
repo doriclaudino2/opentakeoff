@@ -2,16 +2,9 @@ import ru from "./ru.js";
 
 export const LANGUAGE_KEY = "opentakeoff.ui-language";
 const listeners = new Set();
-function readLanguage() {
-  try { return localStorage.getItem(LANGUAGE_KEY) === "ru" ? "ru" : "en"; }
-  catch { return "en"; }
-}
-let language = readLanguage();
+// English only. The Russian picker is removed; a stored "ru" value is ignored.
+let language = "en";
 export const getLanguage = () => language;
-/** True once the person has picked a language (first-run chooser shown until then). */
-export function hasLanguageChoice() {
-  try { return localStorage.getItem(LANGUAGE_KEY) !== null; } catch { return true; }
-}
 export function rfiStatusLabel(id, lang = language) {
   const names = lang === "ru"
     ? { open: "Открыт", answered: "Получен ответ", closed: "Закрыт", void: "Аннулирован" }
@@ -25,18 +18,12 @@ export function measurementCount(count, lang = language) {
   return `${count} ${noun}`;
 }
 export const subscribeLanguage = (listener) => { listeners.add(listener); return () => listeners.delete(listener); };
+// The app starts in English and no screen offers a switch. Code and tests can still call this.
 export function setLanguage(next) {
   if (next !== "ru" && next !== "en") return;
   language = next;
-  try { localStorage.setItem(LANGUAGE_KEY, next); } catch { /* Session-only choice when storage is unavailable. */ }
   listeners.forEach((listener) => listener());
 }
-if (typeof window !== "undefined") window.addEventListener("storage", (event) => {
-  if (event.key === LANGUAGE_KEY || event.key === null) {
-    language = readLanguage();
-    listeners.forEach((listener) => listener());
-  }
-});
 
 // The code is the link to the drawing's finish schedule. Only its displayed
 // description is localized; a user's saved tag and the PDF are never renamed.
