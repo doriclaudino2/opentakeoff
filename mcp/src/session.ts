@@ -23,6 +23,8 @@ import {
 import { STANDARD_SCALES, RENDER_SCALE, detectScale, extractSheetNumber, type DetectedScale } from "../../web/src/lib/sheets.ts";
 import { diffVectorSegments, type Segment } from "../../web/src/lib/revisionDiff.ts";
 import { autoAlignSheets, type AlignmentResult } from "../../web/src/lib/sheetAlign.ts";
+import { overlapWithEarlier, unionPieces, type Shape2 } from "../../web/src/lib/areaOverlap.ts";
+import type { AreaMergeProposal } from "../../web/src/lib/areaMerge.ts";
 import { carryTakeoffShapes } from "../../web/src/lib/slipsheet.ts";
 import { buildSheetDxf, type DxfBuild } from "../../web/src/lib/dxf.ts";
 import {
@@ -715,6 +717,7 @@ export type JournalPayload =
   | { op: "condition_proposal"; tool: string; proposal: ConditionEditProposal; replaced?: ConditionEditProposal }
   | { op: "condition_proposal_withdraw"; tool: string; proposal: ConditionEditProposal; index: number }
   | { op: "condition_proposal_accept"; tool: string; proposal: ConditionEditProposal; index: number; before: Condition }
+  | { op: "area_merge_proposal"; tool: string; proposal: AreaMergeProposal; replaced?: AreaMergeProposal }
   // estimate (lib/estimate.js): a price write snapshots the condition's pricing
   // and every material row's price; a settings write snapshots the three
   // project records. Each undoes verbatim.
@@ -760,6 +763,8 @@ export class Session {
    * import_takeoff as transport. */
   proposals: TakeoffProposal[] = [];
   conditionEditProposals: ConditionEditProposal[] = [];
+  /** Pending trim / union proposals for floor areas (propose_area_merge). Nothing changes until the estimator accepts in the canvas. */
+  areaMergeProposals: AreaMergeProposal[] = [];
   /** The proposal new agent commits attach to — the newest open one, or
    * null when none is open (commits then land un-batched, exactly as before
    * #365). */
@@ -2989,6 +2994,72 @@ export class Session {
       current: Session.conditionKnobs(c), proposed: diff, rationale: cleanRationale,
       ...(replaced ? { replaced_proposal_id: replaced.id } : {}),
       note: "Pending. The condition is unchanged until the estimator accepts in the canvas; takeoff_summary and export_report show the current values with this diff beside them.",
+    };
+  }
+
+  /** propose_area_merge: PROPOSE a trim or a union of floor areas. "trim" cuts the overlap with
+   * the other areas out of the target; "union" makes the target and the others one set of floor
+   * areas. The result is pieces without holes (a cutout or a split is several areas). Pending
+   * until the estimator accepts in the canvas; undo_last takes the proposal back. */
+  proposeAreaMerge(opts: { kind: "trim" | "union"; target: string; others?: string[]; rationale: string }) {
+    const cleanRationale = String(opts.rationale ?? "").trim();
+    if (!cleanRationale) throw new UserError("rationale is required — the estimator accepts a reason, not a number.");
+    const target = this.shapes.find((x) => x.id === opts.target);
+    if (!target) throw new UserError(`No shape with id ${JSON.stringify(opts.target)} — list_shapes for real ids.`);
+    if (target.measure_role !== "floor_area") throw new UserError(`${target.id} is ${target.measure_role}; only floor areas can be merged.`);
+    if (target.origin?.reviewed === true) throw new UserError(`Shape ${target.id} was affirmed by a human — reviewed work is ink; propose the merge on other areas or leave it.`);
+    const others = [...new Set(opts.others ?? [])];
+    if (!others.length) throw new UserError(`${opts.kind} needs at least one other area (others: [shape ids]).`);
+    const s = this.sheet(target.sheet_id);
+    if (s.upp == null) throw new UserError(this.scaleGate(s));
+    const upp = s.upp;
+    const otherShapes = others.map((id) => {
+      const o = this.shapes.find((x) => x.id === id);
+      if (!o) throw new UserError(`No shape with id ${JSON.stringify(id)} — list_shapes for real ids.`);
+      if (o.measure_role !== "floor_area" || o.sheet_id !== target.sheet_id || o.condition_id !== target.condition_id) {
+        throw new UserError(`${id} is not a floor area of the same condition on the same sheet as ${target.id}.`);
+      }
+      if (o.origin?.reviewed === true) throw new UserError(`Shape ${id} was affirmed by a human — reviewed work is ink.`);
+      return o;
+    });
+    const toPx = (ring: [number, number][]) => ring.map(([nx, ny]) => [nx * s.widthPx, ny * s.heightPx] as [number, number]);
+    const toShape2 = (sh: Shape): Shape2 => ({ outer: toPx(sh.verts_norm), holes: (sh.verts_norm_holes ?? []).map(toPx) });
+    const area2 = (sh: Shape2) => ringArea(sh.outer) - sh.holes.reduce((a, h) => a + ringArea(h), 0);
+    let pieces: [number, number][][];
+    let overlapSf: number;
+    if (opts.kind === "trim") {
+      const r = overlapWithEarlier(toShape2(target), otherShapes.map(toShape2));
+      if (!r) throw new UserError(`${target.id} does not overlap ${others.join(", ")}, so there is nothing to trim.`);
+      if (r.empty) throw new UserError(`${target.id} is fully inside the other areas, so nothing would be left. Delete it or propose a union instead.`);
+      pieces = r.pieces;
+      overlapSf = r.overlapPx * upp * upp;
+    } else {
+      const inputs = [target, ...otherShapes].map(toShape2);
+      const u = unionPieces(inputs);
+      if (!u) throw new UserError(`These areas do not form a union.`);
+      pieces = u.pieces;
+      overlapSf = (inputs.reduce((a, sh) => a + area2(sh), 0) - u.area) * upp * upp;
+    }
+    const norm = pieces.map((ring) => ring.map(([x, y]) => [x / s.widthPx, y / s.heightPx] as [number, number]));
+    const proposed: AreaMergeProposal["pieces"] = pieces.map((ring, k) => {
+      const met = closedMetrics(ring);
+      return { verts_norm: norm[k], computed: { area_sf: round2(met.area * upp * upp), perimeter_lf: round2(met.perim * upp) } };
+    });
+    const i = this.areaMergeProposals.findIndex((x) => x.target_id === target.id);
+    const replaced = i >= 0 ? this.areaMergeProposals[i] : undefined;
+    const proposal: AreaMergeProposal = {
+      id: uid("amp"), kind: opts.kind, sheet_id: target.sheet_id, condition_id: target.condition_id,
+      target_id: target.id, other_ids: others, pieces: proposed, overlap_sf: round2(overlapSf),
+      rationale: cleanRationale, proposed_at: nowIso(),
+    };
+    if (i >= 0) this.areaMergeProposals[i] = proposal; else this.areaMergeProposals.push(proposal);
+    this.record({ op: "area_merge_proposal", tool: "propose_area_merge", proposal, ...(replaced ? { replaced } : {}) });
+    return {
+      proposal_id: proposal.id, kind: proposal.kind, target_id: target.id, other_ids: others,
+      pieces: proposed.length, overlap_sf: proposal.overlap_sf,
+      areas_after: proposed.length,
+      ...(replaced ? { replaced_proposal_id: replaced.id } : {}),
+      note: "Pending. Nothing changes until the estimator accepts in the canvas. Each piece is a floor area with no hole; the total area is kept.",
     };
   }
 
@@ -5436,6 +5507,11 @@ export class Session {
       } else if (e.op === "condition_proposal_withdraw") {
         this.conditionEditProposals.splice(Math.min(e.index, this.conditionEditProposals.length), 0, e.proposal);
         undone.push({ seq: e.seq, op: e.op, tool: e.tool, shapes: 0 });
+      } else if (e.op === "area_merge_proposal") {
+        const i = this.areaMergeProposals.findIndex((x) => x.id === e.proposal.id);
+        if (e.replaced) { if (i >= 0) this.areaMergeProposals[i] = e.replaced; else this.areaMergeProposals.push(e.replaced); }
+        else if (i >= 0) this.areaMergeProposals.splice(i, 1);
+        undone.push({ seq: e.seq, op: e.op, tool: e.tool, shapes: 0 });
       } else if (e.op === "condition_proposal_accept") {
         const ci = this.conditions.findIndex((x) => x.id === e.before.id);
         if (ci >= 0) this.conditions[ci] = structuredClone(e.before);
@@ -5955,6 +6031,7 @@ export class Session {
       approvals: this.approvals,
       proposals: this.proposals,
       condition_edit_proposals: this.conditionEditProposals,
+      area_merge_proposals: this.areaMergeProposals,
       stitches: this.stitchList(),
     }) as TakeoffDocument;
   }

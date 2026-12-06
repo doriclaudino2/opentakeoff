@@ -23,7 +23,7 @@ import {
   sheetGraphOutput, resolveTagOutput, findScheduleOutput, sweepScheduleRowOutput, countMarksOutput,
   exportDxfOutput, getSheetVectorsOutput,
   proposeTakeoffOutput, reviseProposalOutput, withdrawProposalOutput,
-  proposeConditionEditOutput, withdrawConditionEditOutput,
+  proposeConditionEditOutput, withdrawConditionEditOutput, proposeAreaMergeOutput,
   scopeDuplicatesOutput, scopeMergeOutput,
   setPricingOutput, setEstimateSettingsOutput, estimateSummaryOutput, exportEstimateOutput, exportProposalOutput,
   assistantOpenOutput, assistantListenOutput, assistantSayOutput,
@@ -672,6 +672,17 @@ export function registerTools(realServer: McpServer, session: Session, opts: { o
     },
     outputSchema: editConditionOutput,
   }, run("edit_condition", (a) => session.editCondition(a.condition, { waste_pct: a.waste_pct, multiplier: a.multiplier, height_ft: a.height_ft, roll_setup: a.roll_setup, rise_ft: a.rise_ft, drop_ft: a.drop_ft })));
+
+  server.registerTool("propose_area_merge", {
+    description: `PROPOSE a trim or a union of floor areas (#367). kind "trim": cut the overlap with the listed areas out of the target. kind "union": make the target and the listed areas one set of floor areas. Both need a scale and the same condition and sheet. A cutout or a split comes back as several floor areas with no holes, and the total area is kept. Pending until the estimator accepts it in the canvas; nothing changes before that. Reviewed (human-affirmed) areas are refused. undo_last takes the proposal back. A new proposal on the same target replaces the earlier pending one. ${COORDS}`,
+    inputSchema: {
+      kind: z.enum(["trim", "union"]).describe("trim = cut the overlap out of the target; union = merge the target with the others"),
+      target: z.string().describe("The shape id of the floor area to change (list_shapes for real ids)"),
+      others: z.array(z.string()).min(1).describe("Shape ids of the other floor areas (same condition, same sheet)"),
+      rationale: z.string().min(1).describe("Why — the sheet, the schedule row or the reason the two areas overlap"),
+    },
+    outputSchema: proposeAreaMergeOutput,
+  }, run("propose_area_merge", (a) => session.proposeAreaMerge({ kind: a.kind, target: a.target, others: a.others, rationale: a.rationale })));
 
   server.registerTool("propose_condition_edit", {
     description: `PROPOSE a change to a condition instead of making it (#365): a diff — a new finish tag (rename), waste %, ×N multiplier, height_ft, roll_setup — held PENDING until the estimator accepts it from the panel. edit_condition is the wrong power for "I think this condition is wrong": a tag rename or a knob change should be a decision the estimator makes, not one they discover. Until acceptance NOTHING changes — takeoff_summary and export_report keep computing from the current values and carry the diff beside them (proposed_condition_edits), and once accepted the report is byte-for-byte what a direct edit_condition would have produced (the same write path). Only fields that differ from the current value are recorded; a proposal that changes nothing is refused, and a rename onto a tag another condition already carries is refused (two conditions on one tag would make one unreachable). One pending diff per condition — proposing again replaces the earlier one (undo_last restores it). rationale is required: the estimator accepts a reason.`,

@@ -405,6 +405,12 @@ export const proposeConditionEditOutput = {
 export const withdrawConditionEditOutput = {
   proposal_id: z.string(), condition: z.string(), withdrawn: z.literal(true),
 };
+export const proposeAreaMergeOutput = {
+  proposal_id: z.string(), kind: z.enum(["trim", "union"]), target_id: z.string(), other_ids: z.array(z.string()),
+  pieces: z.number().int(), overlap_sf: z.number(), areas_after: z.number().int(),
+  replaced_proposal_id: z.string().optional().describe("Present when this proposal replaced an earlier pending one on the same target"),
+  note: z.string(),
+};
 
 export const takeoffSummaryOutput = {
   conditions: z.array(summaryRow),
@@ -481,6 +487,8 @@ export const exportTakeoffOutput = {
     .describe("Proposal batches (#365) — present only when any exist. Shapes reference them by origin.proposal_id; the canvas shows one Accept per batch"),
   condition_edit_proposals: z.array(z.object({ id: z.string(), condition_id: z.string(), proposed: z.object({}).passthrough(), rationale: z.string(), proposed_at: z.string() }).passthrough()).optional()
     .describe("Pending condition-edit diffs (#365) — present only when any exist. Nothing on the condition changes until the estimator accepts in the canvas"),
+  area_merge_proposals: z.array(z.object({ id: z.string(), kind: z.enum(["trim", "union"]), target_id: z.string(), other_ids: z.array(z.string()), pieces: z.array(z.object({}).passthrough()), overlap_sf: z.number(), rationale: z.string(), proposed_at: z.string() }).passthrough()).optional()
+    .describe("Pending trim / union proposals for floor areas — present only when any exist. Nothing changes until the estimator accepts in the canvas"),
 };
 
 /** import_takeoff (#151) — the merge receipt, field-identical to the app's. */
@@ -646,7 +654,7 @@ export const undoLastOutput = {
     // undo_last's reply against this enum, so a journal op missing from it
     // fails the undo call itself. Add the op here in the same change.
     op: z.enum(["commit", "scale", "edit", "annotation_text", "delete", "materials", "condition", "approval", "duplicate_condition", "split_condition", "cutout", "cutout_restore", "runcut", "rfi_create", "rfi_resolve", "rfi_delete",
-      "proposal_open", "proposal_revise", "proposal_withdraw", "condition_proposal", "condition_proposal_withdraw", "condition_proposal_accept",
+      "proposal_open", "proposal_revise", "proposal_withdraw", "condition_proposal", "condition_proposal_withdraw", "condition_proposal_accept", "area_merge_proposal",
       "pricing", "estimate_settings"]),
     tool: z.string().describe("The tool call this step came from"),
     shapes: z.number().int().describe("Shapes affected by reversing this step — 0 for a materials step (it restores a condition's supporting-materials rows, not shapes), for a condition step (it restores the waste/multiplier pair), and for an approval step (it re-seats or removes a verdict mark)"),

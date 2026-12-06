@@ -166,6 +166,7 @@ import { areaBoundaryStagePoints } from "../lib/areaPerimeter.ts";
 import { nearestOnLine, splitLineAt, shapeCornersPx, midpointHit } from "../lib/linearSplit.ts";
 import { unionAreaRings } from "../lib/areaUnion.ts";
 import { overlapWithEarlier, unionPieces } from "../lib/areaOverlap.ts";
+import { sanitizeAreaMerges, areaMergeSwap } from "../lib/areaMerge.ts";
 import { flattenArcRing, arcPathD, arcLength } from "../lib/arc.js";
 // Notes are ink on the sheet (lib/markupText): sized in page points, wrapped at
 // three inches, floored for legibility on screen — the Marked Set burns the
@@ -928,6 +929,7 @@ export default function TakeoffCanvas() {
   // the MCP export / the app's own save; this canvas only reads and applies.
   const [proposals, setProposals] = useState([]);
   const [conditionEditProposals, setConditionEditProposals] = useState([]);
+  const [areaMergeProposals, setAreaMergeProposals] = useState([]);   // trim / union proposals from the agent (lib/areaMerge.ts)
   // Deletion provenance: shapes leave no record once filtered out of `shapes`,
   // so every delete COMMAND yields a per-origin-method tally (`counted`, keyed
   // by origin.method, "manual" when absent) that dispatchShape merges here.
@@ -2413,6 +2415,7 @@ export default function TakeoffCanvas() {
     setApprovals(sanitizeApprovals(a.approvals));   // additive — old saves load as []; load-gated so one corrupt seal can't wedge the render loop
     setRfis(Array.isArray(a.rfis) ? a.rfis : []);   // additive — old saves without rfis load as []
     setProposals(Array.isArray(a.proposals) ? a.proposals.filter((p) => p && typeof p.id === "string") : []);   // additive (#365)
+    setAreaMergeProposals(sanitizeAreaMerges(a.area_merge_proposals));
     setConditionEditProposals(Array.isArray(a.condition_edit_proposals) ? a.condition_edit_proposals.filter((p) => p && typeof p.id === "string" && p.proposed && typeof p.proposed === "object") : []);
     // additive provenance_counters — unconditional set (the else-clear rule: a
     // snapshot load must not inherit the replaced project's deletion tallies).
@@ -3601,6 +3604,7 @@ export default function TakeoffCanvas() {
     approvals: overrides.approvals ?? approvals,
     proposals: overrides.proposals ?? proposals,
     condition_edit_proposals: overrides.condition_edit_proposals ?? conditionEditProposals,
+    area_merge_proposals: overrides.area_merge_proposals ?? areaMergeProposals,
     rules: overrides.rules ?? rules,
     sheet_group: overrides.sheet_group ?? sheetGroup,
     last_group: overrides.last_group ?? lastGroup,
@@ -4599,7 +4603,7 @@ export default function TakeoffCanvas() {
     // state it serializes, so listing buildPayload (a new identity each render)
     // would fire a save on every render instead of only on a real change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shapes, conditions, conditionColumns, shapeLabels, palette, scales, scaleSources, scaleUnconfirmed, markups, approvals, rfis, proposals, conditionEditProposals, rules, provCounters, sheetGroup, sheetLevels, layerOverrides, lastGroup, openTabs, stitches, projectName, clientInfo, estimateSettings, bidProposal, units, splitView, doorAnswers]);
+  }, [shapes, conditions, conditionColumns, shapeLabels, palette, scales, scaleSources, scaleUnconfirmed, markups, approvals, rfis, proposals, conditionEditProposals, areaMergeProposals, rules, provCounters, sheetGroup, sheetLevels, layerOverrides, lastGroup, openTabs, stitches, projectName, clientInfo, estimateSettings, bidProposal, units, splitView, doorAnswers]);
   useEffect(() => { saveStateRef.current = saveState; }, [saveState]);
 
   // Flush a pending debounced save on navigate-away (unmount), and warn before a
@@ -9560,6 +9564,21 @@ export default function TakeoffCanvas() {
     setConditionEditProposals((ps) => ps.filter((x) => x.id !== id));
     setCommitMsg(uiText(`Rejected the proposed change on ${condById[p.condition_id]?.finish_tag || "that condition"} — nothing changed.`));
   }
+  // Accept an agent's trim or union: one swap (one undo step) puts the pieces in place of the
+  // target (and, for union, the others). If any of those areas is gone, nothing is guessed.
+  function acceptAreaMerge(id) {
+    const p = areaMergeProposals.find((x) => x.id === id);
+    if (!p) return;
+    const r = areaMergeSwap(shapes, p);
+    if (!r) { setCommitMsg(uiText("The areas in this proposal changed. Reject it and propose again.")); return; }
+    dispatchShape({ type: "swap", ids: r.ids, pieces: r.pieces });
+    setAreaMergeProposals((ps) => ps.filter((x) => x.id !== id));
+    setCommitMsg(uiText(`Accepted the ${p.kind} — now ${p.pieces.length} area${p.pieces.length === 1 ? "" : "s"}.`));
+  }
+  function rejectAreaMerge(id) {
+    setAreaMergeProposals((ps) => ps.filter((x) => x.id !== id));
+    setCommitMsg(uiText("Rejected the proposed merge — nothing changed."));
+  }
   const rejectAllAgentProposals = () => setAgentProposals([]);
 
   // ── the run ────────────────────────────────────────────────────────────────
@@ -12090,6 +12109,24 @@ export default function TakeoffCanvas() {
             the staged batch's Apply/Cancel. Floats alone bottom-center (the
             transient commitMsg text lives in the status bar now); Dismiss/
             Cancel are always one click — a rule is never applied silently. */}
+      {areaMergeProposals.length > 0 && (
+        <div style={{ position: "absolute", left: "50%", bottom: dockBottom ? 128 : 76, transform: "translateX(-50%)", zIndex: Z.canvasUi, display: "flex", flexDirection: "column", gap: 6, maxWidth: "82%", pointerEvents: "auto" }}>
+          {areaMergeProposals.map((p) => (
+            <div key={p.id} data-area-merge={p.id}
+              style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 10px", background: "var(--paper-bright)", border: "1px dashed var(--cobalt)", fontSize: 12, color: "var(--ink)" }}>
+              <span>
+                <b>{uiText(p.kind === "union" ? "Union proposed" : "Trim proposed")}</b>{" "}
+                {uiText(`on ${condById[p.condition_id]?.finish_tag || "this condition"}: ${p.pieces.length} area${p.pieces.length === 1 ? "" : "s"}, ${p.overlap_sf} SF overlap.`)}{" "}
+                <span style={{ color: "var(--ink-muted)" }}>{p.rationale}</span>
+              </span>
+              <button onClick={() => acceptAreaMerge(p.id)}
+                style={{ padding: "2px 8px", border: "1px solid var(--c-positive)", background: "var(--c-positive)", color: "var(--paper-bright)", cursor: "pointer", fontSize: 11, fontWeight: 600 }}>{uiText("Accept")}</button>
+              <button onClick={() => rejectAreaMerge(p.id)}
+                style={{ padding: "2px 8px", border: "1px solid var(--ink-faint)", background: "transparent", color: "var(--c-danger)", cursor: "pointer", fontSize: 11 }}>{uiText("Reject")}</button>
+            </div>
+          ))}
+        </div>
+      )}
       {overlapOffer && (
         <div role="status" data-testid="overlap-offer" style={{ position: "absolute", left: "50%", bottom: dockBottom ? 70 : 14, transform: "translateX(-50%)", zIndex: Z.canvasUi, pointerEvents: "auto", display: "flex", flexDirection: "column", gap: 8, padding: "10px 14px", background: "var(--paper-bright)", border: "1.5px solid var(--c-warning, var(--c-danger))", boxShadow: "var(--shadow-1)", fontSize: 12.5, color: "var(--ink)", maxWidth: "82%" }}>
           <span><b>{uiText(`Overlaps ${overlapOffer.sf} SF of an earlier ${overlapOffer.cond} on ${overlapOffer.sheet}.`)}</b></span>

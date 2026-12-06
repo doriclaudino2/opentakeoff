@@ -14,6 +14,7 @@ import {
 import { UserError } from "./format.ts";
 import { sanitizePricing, sanitizeEstimateSettings, priceValue } from "../../web/src/lib/estimate.js";
 import { sanitizeBidProposal } from "../../web/src/lib/bidProposal.js";
+import { sanitizeAreaMerges } from "../../web/src/lib/areaMerge.ts";
 import { sanitizeApprovals, type Session, type Shape, type Condition, type Markup, type Rfi, type TakeoffProposal, type ConditionEditProposal } from "./session.ts";
 import type { Rule } from "../../web/src/lib/rules.ts";
 
@@ -73,6 +74,7 @@ export async function importTakeoff(session: Session, filePath: string) {
   // history the estimator can still act on, never a new open batch here
   // (the session's current proposal is untouched by an import).
   session.proposals = (Array.isArray(payload.proposals) ? payload.proposals as TakeoffProposal[] : []).filter((p) => p && typeof p === "object" && typeof p.id === "string");
+  session.areaMergeProposals = sanitizeAreaMerges(payload.area_merge_proposals);
   session.conditionEditProposals = (Array.isArray(payload.condition_edit_proposals) ? payload.condition_edit_proposals as ConditionEditProposal[] : []).filter((p) => p && typeof p === "object" && typeof p.id === "string");
   // stitches (#161): transport — restore composite surfaces before adopting payload.sheets scales so an
   // imported composite scale row takes precedence over member-scale fallback inheritance
