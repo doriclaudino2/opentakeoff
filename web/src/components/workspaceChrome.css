@@ -659,9 +659,6 @@
 /* Russian labels need horizontal room at laptop widths. Keep language access visible. */
 .calm-header-actions { overflow-x:auto; scrollbar-width:thin; }
 .calm-header-actions > * { flex-shrink:0; }
-.ot-language-switcher { display:inline-flex; align-items:center; gap:var(--sp-1); flex-shrink:0; white-space:nowrap; font-size:var(--fs-s); }
-.ot-language-switcher > span { font-family:var(--f-mono); font-size:var(--fs-xs); color:var(--ink-muted); }
-.ot-language-switcher select { font:inherit; color:var(--ink); background:var(--paper-bright); border:1px solid var(--ink-faint); padding:var(--sp-1) var(--sp-2); min-height:var(--ctl-m); }
 
 /* A readable Russian tool rail; the English compact rail stays unchanged. */
 html[lang="ru"] body { --rail-w:112px; }
@@ -703,8 +700,6 @@ html[lang="ru"] .report-toolbar label { font-size:11px!important; }
 html[lang="ru"] .calm-header-actions { flex-wrap:nowrap; overflow:visible; gap:6px; }
 html[lang="ru"] .calm-header { align-items:center; gap:8px; }
 html[lang="ru"] .calm-header button { font-size:11px; padding-inline:6px; gap:5px; }
-html[lang="ru"] .ot-language-switcher > span { display:none; }
-html[lang="ru"] .ot-language-switcher select { font-size:11px; padding:4px; min-height:30px; }
 html[lang="ru"] .calm-context { flex-wrap:nowrap; }
 html[lang="ru"] #workspace-condition { min-width:150px; width:190px; max-width:190px; }
 html[lang="ru"] .calm-context-scroll { flex:1 1 auto; min-width:0; }
@@ -718,5 +713,3 @@ html[lang="ru"] .calm-property-editor > strong { max-width:220px; overflow:hidde
 html[lang="ru"] [data-takeoffs-header] > span { flex-wrap:wrap; min-width:0; } html[lang="ru"] [data-takeoffs-header] button { white-space:nowrap; font-size:11px!important; padding:3px 6px!important; }
 html[lang="ru"] .calm-header .calm-project { display:block; flex:1 1 140px; min-width:0; max-width:200px; } @media(max-width:1450px) { html[lang="ru"] .calm-header .calm-project { display:none; } }
 
-.ot-first-language { position:fixed; left:50%; top:124px; transform:translateX(-50%); z-index:10000; display:flex; gap:var(--sp-2, 8px); align-items:center; flex-wrap:wrap; justify-content:center; max-width:calc(100vw - 32px); padding:var(--sp-2, 8px) var(--sp-3, 12px); background:var(--paper-bright); color:var(--ink); border:1px solid var(--ink-faint); box-shadow:0 4px 16px rgba(0,0,0,.18); font:inherit; }
-.ot-first-language button { font:inherit; color:var(--ink); background:var(--paper); border:1px solid var(--ink-faint); padding:4px 12px; min-height:30px; cursor:pointer; }

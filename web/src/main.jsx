@@ -7,7 +7,6 @@ import "./styles/brand.css";   // OT-only brand marks (the scan star)
 import "./styles/print.css";   // OT-only print block — kept out of app.css so tokens/app stay byte-synced with Spline
 import TakeoffCanvas from "./pages/TakeoffCanvas.jsx";
 import ProjectHome from "./components/ProjectHome.jsx";
-import UpgradeNotice from "./components/UpgradeNotice.jsx";
 import { GoogleAuthProvider, useGoogleAuth } from "./lib/google/AuthContext.jsx";
 import { projectIdFromUrl, setActiveStore, metaGet, metaDelete } from "./lib/store.js";
 import { isGoogleConfigured, getAccessToken } from "./lib/google/auth.js";
@@ -16,7 +15,6 @@ import { m365Config, M365_ENABLED_KEY } from "./lib/msgraph/config.js";
 import { cloudSyncEnabled } from "./lib/prefs.js";
 import { projectHomeFolderId } from "./lib/projectHome.js";
 import { initTheme } from "./lib/theme.js";
-import { FirstRunLanguage } from "./lib/i18n/index.jsx";
 import "./components/workspaceChrome.css";
 import { LOW_MEMORY_DEVICE } from "./lib/deviceClass";
 import { byteBudget } from "./lib/pdfBytes";
@@ -510,8 +508,6 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           <Route path="/projects" element={<ProjectHomeGate />} />
           <Route path="*" element={<App />} />
         </Routes>
-        <FirstRunLanguage />
-        <UpgradeNotice />
       </BrowserRouter>
     </GoogleAuthProvider>
   </React.StrictMode>
