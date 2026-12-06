@@ -57,3 +57,6 @@ web/public/models/
 
 # Standalone public OCR fixture benchmark build
 web/dist-ocr-codes/
+
+# graphify knowledge graph output (generated, machine-specific)
+graphify-out/
