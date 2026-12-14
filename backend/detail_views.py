@@ -681,7 +681,14 @@ def autolink(project_id: str, request: Request, body: AutolinkBody | None = None
     wanted = body.sheet_ids if body is not None and body.sheet_ids is not None else _all_sheet_ids(project_id, sheet_numbers)
     found: list[tuple[str, dict]] = []
     scanned, failed = 0, []
-    for sid in dict.fromkeys(str(s) for s in wanted if s):   # the PDF reads happen outside the write lock
+    wanted = list(dict.fromkeys(str(s) for s in wanted if s))
+    prewarm = getattr(det, "prewarm_words", None)
+    if prewarm is not None:   # one open per PDF for the whole pass (per-sheet reads reopen a large set every page)
+        try:
+            prewarm(project_id, wanted)
+        except Exception:   # noqa: BLE001 - the per-sheet reads below still run and report their own failures
+            log.info("detail views: prewarm failed for %s", project_id, exc_info=True)
+    for sid in wanted:   # the PDF reads happen outside the write lock
         try:
             refs = det.find_detail_refs(det.sheet_words(project_id, sid) or []) or []
         except Exception:   # noqa: BLE001 - one unreadable sheet does not stop the others
