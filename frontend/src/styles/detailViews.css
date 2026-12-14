@@ -79,3 +79,7 @@
 .dv-min-glyph { font: 700 14px/1 var(--f-mono); }
 .dv-head-ct { padding: 0 5px; font: 700 10.5px var(--f-mono); background: rgba(255, 255, 255, .22); }
 .dv-card[data-min] { max-height: none; }
+
+/* The canvas styles every SVG <text> in the stage as a measurement label (a 4 px light halo, paint-order: stroke, a
+   drop shadow): on our tabs and chips that turned the words into white blobs. Our labels are plain text on a solid box. */
+svg.dv-layer text { stroke: none !important; stroke-width: 0 !important; paint-order: normal !important; filter: none !important; }

@@ -25,9 +25,16 @@ export default function useDragPos(initial) {
       setPos(clampPos({ left: e.clientX - d.dx, top: e.clientY - d.dy }, r?.width, r?.height));
     };
     const up = () => { drag.current = null; };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    // CAPTURE phase: the windows stop their events from bubbling into the canvas (isolate.js), so a bubbling listener
+    // here never heard the pointerup and the window kept following the mouse after the drag
+    window.addEventListener("pointermove", move, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+    window.addEventListener("blur", up);
+    return () => {
+      window.removeEventListener("pointermove", move, true); window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true); window.removeEventListener("blur", up);
+    };
   }, []);
   return { ref, pos, setPos: (p) => setPos(clampPos(p)), handle: { onPointerDown } };
 }
