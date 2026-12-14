@@ -16694,6 +16694,9 @@ export default function TakeoffCanvas() {
               {markupDraft && <path d={starPath(markupDraft[0], markupDraft[1], 5 / tf.scale)} fill={selInk} />}
             {annotations.layer}
             </svg>
+            {/* detail-views: view boxes + detail-mark chips, INSIDE the stage (stage px) so they ride the pan/zoom transform */}
+            {view === "canvas" && <DetailViewsLayer dv={detailViews} route={canvasRoute} panels={panels} stage={stage} scale={tf.scale}
+              interactive={tool === "select"} containerRef={containerRef} toStage={toImage} notify={setCommitMsg} />}
           </div>
 
           <CanvasState status={status} err={err} projectId={id} onRetry={() => { setErr(""); setLoadNonce((n) => n + 1); }}
@@ -16765,9 +16768,6 @@ export default function TakeoffCanvas() {
                 </div>}
               </div>
             )}
-            {/* detail-views: view boxes + detail-mark chips, in stage px so they ride the pan/zoom transform */}
-            {view === "canvas" && <DetailViewsLayer dv={detailViews} route={canvasRoute} panels={panels} stage={stage} scale={tf.scale}
-              interactive={tool === "select"} containerRef={containerRef} toStage={toImage} notify={setCommitMsg} />}
           </div>
           {/* selection actions float beside the selection; the toolbar no longer changes shape (audit #51) */}
           {(() => {
