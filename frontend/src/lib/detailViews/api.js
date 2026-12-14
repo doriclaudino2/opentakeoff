@@ -10,7 +10,7 @@ const json = (method, body) => ({ method, body: JSON.stringify(body ?? {}) });
 export function makeDetailViewsApi(send) {
   const base = (pid) => `/projects/${enc(pid)}/detail-views`;
   return {
-    /** → {views, links} */
+    /** → {views, links, auto_map} */
     list: (pid) => send(base(pid)),
     /** {sheet_id, rect, title?, detail_no?, kind?, parent_id?, id?} → the created view */
     create: (pid, body) => send(base(pid), json("POST", body)),
@@ -26,6 +26,10 @@ export function makeDetailViewsApi(send) {
     link: (pid, body) => send(`${base(pid)}/links`, json("POST", body)),
     /** sheetIds omitted = every sheet → {created, updated, links, scanned_sheets} (idempotent) */
     autolink: (pid, sheetIds) => send(`${base(pid)}/autolink`, json("POST", sheetIds?.length ? { sheet_ids: sheetIds } : {})),
+    /** Map every titled detail of the set to a view, then link the marks, in the background → the map's state */
+    buildMap: (pid, force = false) => send(`${base(pid)}/build`, json("POST", force ? { force: true } : {})),
+    /** → {state: never|running|linking|done|failed, sheets_done, sheets_total, views_*, links_*} */
+    mapStatus: (pid) => send(`${base(pid)}/build`),
     /** → {view}, or a 404 error when no view has that sheet and detail number */
     resolve: (pid, sheetNo, detailNo) => send(`${base(pid)}/resolve?${new URLSearchParams({ sheet_no: sheetNo || "", detail_no: detailNo || "" })}`),
   };

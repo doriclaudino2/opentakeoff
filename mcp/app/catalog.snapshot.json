@@ -11037,6 +11037,47 @@
   },
   {
    "available": true,
+   "description": "Map the whole set in the background: every titled detail printed on the sheets (bubble number + title over its scale, read from the PDF text layer and trimmed to its drawn ink) becomes a Detail View, then every detail mark is linked to it. Views a person drew or edited are kept. Returns at once with the state; poll detail_map_status until state is done, then report views and links (resolved / unresolved / not in this package). force:true re-reads auto views a person edited.",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+     "force": {
+      "description": "re-read the auto views a person edited",
+      "type": "boolean"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "kind": "write",
+   "name": "build_detail_map",
+   "require": null,
+   "scoped": true,
+   "service": null,
+   "source": "app",
+   "stage": "setup",
+   "suite": null
+  },
+  {
+   "available": true,
+   "description": "The state of the automatic detail map: running (sheets read so far of the total) or the last pass's counts (views created/kept, links resolved/unresolved/not in this package, seconds).",
+   "input_schema": {
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "type": "object"
+   },
+   "kind": "read",
+   "name": "detail_map_status",
+   "require": null,
+   "scoped": true,
+   "service": null,
+   "source": "app",
+   "stage": "setup",
+   "suite": null
+  },
+  {
+   "available": true,
    "description": "The summary of one Detail View, computed from what is inside it: TOTAL by category and type with the physical ids (each counted once), its own shapes, the SUB-ITEMS (child views and the views its detail marks link to, each with its own summary), what is declared not marked, and its unresolved links. Condition multipliers are reported, never applied. Recite it; do not recount by hand.",
    "input_schema": {
     "additionalProperties": false,
@@ -11095,5 +11136,5 @@
    "suite": null
   }
  ],
- "total": 213
+ "total": 215
 }

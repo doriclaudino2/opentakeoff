@@ -20,6 +20,7 @@ const MIN_BOX_PX = 8;   // a box smaller than this on screen is a slip, not a vi
  */
 export default function useDetailViews({ projectId, tool, setTool, notify, readOnly }) {
   const [data, setData] = useState({ views: [], links: [], loaded: false, error: "" });
+  const [autoMap, setAutoMap] = useState(null);    // the automatic detail map's state (GET /build)
   const [anchor, setAnchor] = useState(null);      // first corner {p:[sx,sy] stage px, panelKey}
   const [draft, setDraft] = useState(null);        // the popup (create or edit)
   const [card, setCard] = useState(null);          // {viewId, loading, summary, error}
@@ -36,6 +37,7 @@ export default function useDetailViews({ projectId, tool, setTool, notify, readO
     try {
       const r = await dvApi.list(pid);
       setData({ views: r?.views || [], links: r?.links || [], loaded: true, error: "" });
+      if (r?.auto_map) setAutoMap(r.auto_map);
     } catch (e) {
       // a backend without the endpoints (404) is not an error to show: the layer simply has nothing to draw
       setData((d) => ({ ...d, loaded: true, error: e?.status === 404 ? "" : String(e?.message || e) }));
@@ -196,6 +198,29 @@ export default function useDetailViews({ projectId, tool, setTool, notify, readO
     finally { setBusy(false); }
   };
 
+  // while the map runs in the background: its progress every 2 s, the views every few seconds, all of them at the end
+  const mapRunning = autoMap?.state === "running" || autoMap?.state === "linking";
+  useEffect(() => {
+    if (!mapRunning) return undefined;
+    let n = 0;
+    const timer = setInterval(async () => {
+      n += 1;
+      try {
+        const s = await dvApi.mapStatus(pid);
+        setAutoMap(s);
+        if (s?.state === "done" || s?.state === "failed" || n % 3 === 0) refresh();
+      } catch { /* keep polling: the server may be busy reading */ }
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [mapRunning, pid, refresh]);
+  const mapAll = async (force = false) => {
+    if (busy || readOnly || mapRunning) return;
+    try {
+      setAutoMap(await dvApi.buildMap(pid, force));
+      say(tx("Mapping every detail of the set in the background."));
+    } catch (e) { say(tx("Detail map failed: {{message}}", { message: String(e?.message || e) })); }
+  };
+
   /** A link's target view: by id when the list has it, else the server's resolve (a view drawn since the last read). */
   const targetOf = async (link) => {
     if (link?.target_view_id && viewById[link.target_view_id]) return viewById[link.target_view_id];
@@ -207,7 +232,7 @@ export default function useDetailViews({ projectId, tool, setTool, notify, readO
   };
 
   return {
-    ...data, viewById, anchor, draft, card, treeOpen, editTarget, busy, readOnly: !!readOnly,
+    ...data, autoMap, mapRunning, mapAll, viewById, anchor, draft, card, treeOpen, editTarget, busy, readOnly: !!readOnly,
     canUndo: stacks.undo.length > 0, canRedo: stacks.redo.length > 0,
     armed: tool === DETAIL_VIEW_TOOL,
     refresh, clickAt, setDraftField, submitDraft, cancelDraft: () => setDraft(null),

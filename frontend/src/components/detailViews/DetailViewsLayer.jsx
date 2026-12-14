@@ -75,7 +75,7 @@ export default function DetailViewsLayer({ dv, route, panels, stage, scale, inte
               const label = tabText(v);
               const open = (e) => { e.stopPropagation(); dv.openCard(v.id, { x: e.clientX, y: e.clientY }); };
               return (
-                <g key={v.id} className="dv-view" data-selected={on || undefined} data-view-id={v.id}>
+                <g key={v.id} className="dv-view" data-selected={on || undefined} data-auto={(v.source === "auto" && !v.edited) || undefined} data-view-id={v.id}>
                   <rect className="dv-rect" x={r.x} y={r.y} width={r.w} height={r.h} strokeWidth={(on ? 3 : 2) * k} strokeDasharray={`${8 * k} ${6 * k}`} />
                   {interactive && <rect className="dv-hit" x={r.x} y={r.y} width={r.w} height={r.h} strokeWidth={10 * k}
                     style={{ pointerEvents: "stroke" }} onPointerDown={stopPress} onClick={open}><title>{label}</title></rect>}

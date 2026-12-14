@@ -455,9 +455,56 @@ def summarize(data: dict, view: dict, ann: dict) -> dict:
 # ── routes ───────────────────────────────────────────────────────────────────────────────────────────────────────
 @router.get("")
 def list_views(project_id: str, request: Request) -> dict:
+    """The views and links, and the state of the automatic detail map. A set never mapped (or whose PDFs changed since)
+    starts mapping in the background here (detail_views_auto; off where background reads are off)."""
     _require(project_id, current_user(request), "read")
     data = load(project_id)
-    return {"views": data["views"], "links": data["links"]}
+    auto = _auto()
+    if auto is not None:
+        try:
+            auto.maybe_start(project_id, data)
+        except Exception:   # noqa: BLE001 - the list still answers
+            log.info("detail views: detail map not started for %s", project_id, exc_info=True)
+    return {"views": data["views"], "links": data["links"],
+            "auto_map": auto.status(project_id, data) if auto is not None else {"state": "unavailable"}}
+
+
+def _auto():
+    try:
+        import detail_views_auto
+        _detect()
+        return detail_views_auto
+    except (ImportError, DetectUnavailable):
+        return None
+
+
+class BuildBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    force: bool = False
+
+
+@router.get("/build")
+def build_status(project_id: str, request: Request) -> dict:
+    """The automatic detail map's state: running (sheets read so far) or the last pass's counts."""
+    _require(project_id, current_user(request), "read")
+    auto = _auto()
+    if auto is None:
+        return {"state": "unavailable"}
+    return auto.status(project_id, load(project_id))
+
+
+@router.post("/build")
+def build_map(project_id: str, request: Request, body: BuildBody | None = None) -> dict:
+    """Map every titled detail of the set to a view and link every printed mark, in the background. Views drawn by a
+    person, and auto views a person edited, are kept (``force`` re-reads the edited auto views). Poll GET /build."""
+    user = current_user(request)
+    _require(project_id, user, "edit")
+    auto = _auto()
+    if auto is None:
+        _detect_or_503()
+        raise HTTPException(status_code=503, detail="The detail map is not available in this build.")
+    auto.start(project_id, force=bool(body and body.force))
+    return auto.status(project_id)
 
 
 class CreateBody(BaseModel):
@@ -546,6 +593,8 @@ def update_view(project_id: str, vid: str, body: PatchBody, request: Request) ->
             updated["not_marked"] = [str(x).strip()[:200] for x in body.not_marked or [] if str(x).strip()]
         _check_parent(data, updated)
         _check_children(data, updated)
+        if updated.get("source") == "auto" and any(updated.get(k) != view.get(k) for k in ("rect", "title", "detail_no", "kind")):
+            updated["edited"] = True     # a person's correction: the detail map never reads this view again
         updated["updated_at"] = _now()
         view.clear()
         view.update(updated)
@@ -676,9 +725,16 @@ def autolink(project_id: str, request: Request, body: AutolinkBody | None = None
     updated in place, never duplicated; every link's status is checked again (a view drawn since resolves it)."""
     user = current_user(request)
     _require(project_id, user, "edit")
-    det = _detect_or_503()
+    _detect_or_503()
+    return autolink_sheets(project_id, body.sheet_ids if body is not None else None, user)
+
+
+def autolink_sheets(project_id: str, sheet_ids: list[str] | None, user: dict) -> dict:
+    """The autolink pass itself (the route and the background detail map both run it): every sheet when
+    ``sheet_ids`` is None."""
+    det = _detect()
     sheet_numbers = det.project_sheet_numbers(project_id) or {}
-    wanted = body.sheet_ids if body is not None and body.sheet_ids is not None else _all_sheet_ids(project_id, sheet_numbers)
+    wanted = sheet_ids if sheet_ids is not None else _all_sheet_ids(project_id, sheet_numbers)
     found: list[tuple[str, dict]] = []
     scanned, failed = 0, []
     wanted = list(dict.fromkeys(str(s) for s in wanted if s))

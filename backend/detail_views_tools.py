@@ -78,6 +78,23 @@ TOOLS = [
         "method": "POST", "path": "/api/projects/{project_id}/detail-views/autolink", "body": ("sheet_ids",), "kind": "write",
     },
     {
+        "name": "build_detail_map",
+        "description": ("Map the whole set in the background: every titled detail printed on the sheets (bubble number + "
+                        "title over its scale, read from the PDF text layer and trimmed to its drawn ink) becomes a Detail "
+                        "View, then every detail mark is linked to it. Views a person drew or edited are kept. Returns at "
+                        "once with the state; poll detail_map_status until state is done, then report views and links "
+                        "(resolved / unresolved / not in this package). force:true re-reads auto views a person edited."),
+        "input_schema": _obj({"force": {"type": "boolean", "description": "re-read the auto views a person edited"}}),
+        "method": "POST", "path": "/api/projects/{project_id}/detail-views/build", "body": ("force",), "kind": "write",
+    },
+    {
+        "name": "detail_map_status",
+        "description": ("The state of the automatic detail map: running (sheets read so far of the total) or the last "
+                        "pass's counts (views created/kept, links resolved/unresolved/not in this package, seconds)."),
+        "input_schema": _obj({}),
+        "method": "GET", "path": "/api/projects/{project_id}/detail-views/build", "kind": "read",
+    },
+    {
         "name": "get_detail_view_summary",
         "description": ("The summary of one Detail View, computed from what is inside it: TOTAL by category and type with "
                         "the physical ids (each counted once), its own shapes, the SUB-ITEMS (child views and the views its "

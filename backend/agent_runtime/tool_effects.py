@@ -149,6 +149,8 @@ _group("list_inbox read_inbox_message search_job_mail read_mail_quote", R, autho
 _group("list_detail_views get_detail_view_summary resolve_detail", R, coverage=Coverage.STATE)
 _group("suggest_detail_view", R, prerequisites=("project_access", "source_sheet"), coverage=Coverage.REGION)
 _group("create_detail_view link_detail", R, M)
+_group("detail_map_status", R, coverage=Coverage.STATE)
+_group("build_detail_map", R, M, prerequisites=("project_access", "source_sheet"), coverage=Coverage.SEARCH)
 _group("autolink_details", R, M, prerequisites=("project_access", "source_sheet"), coverage=Coverage.SEARCH)
 # reads the action an Inbox message offers; running it is the person's click in the Inbox (inbox_actions.execute)
 _group("propose_inbox_action", R, authority=Authority.SEAT, prerequisites=("authenticated_seat",))

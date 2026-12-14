@@ -15,7 +15,7 @@ GROUPS = {
     "review": set("list_rfis list_decisions create_rfi resolve_rfi delete_rfi raise_decision mark_verdict delete_verdict scope_duplicates scope_merge propose_condition_edit withdraw_condition_edit revise_proposal withdraw_proposal correct_accepted_shapes log_correction get_agent_operation record_addendum link_annotation edit_annotation".split()),
 }
 # fork: Detail Views navigate the drawing set (docs/detail-views/CONTRACT.md)
-GROUPS["documents"] |= set("list_detail_views suggest_detail_view create_detail_view link_detail autolink_details get_detail_view_summary resolve_detail".split())
+GROUPS["documents"] |= set("list_detail_views suggest_detail_view create_detail_view link_detail autolink_details build_detail_map detail_map_status get_detail_view_summary resolve_detail".split())
 # Tools that never had a bundle sat in "other" and were only offered when the person typed their exact name.
 GROUPS["measurement"].update(("floor_model_click", "get_wall_model", "get_candidates_image"))
 GROUPS["measurement"].add("set_scale")   # an agent proposes a sheet scale; the person confirms (test 2026-11-21 ISSUE-06)

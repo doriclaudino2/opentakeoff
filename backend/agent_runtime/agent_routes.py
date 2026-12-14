@@ -240,6 +240,7 @@ ALLOWED: tuple[str, ...] = (
     "/api/projects/{x}/cross-reference",
     "/api/projects/{x}/detail-views",
     "/api/projects/{x}/detail-views/autolink",
+    "/api/projects/{x}/detail-views/build",
     "/api/projects/{x}/detail-views/links",
     "/api/projects/{x}/detail-views/resolve",
     "/api/projects/{x}/detail-views/suggest",

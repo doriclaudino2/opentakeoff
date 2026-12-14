@@ -54,7 +54,7 @@ _STAGE = {
     "draft_proposal_email": "handoff", "draft_po": "handoff",
     # fork: Detail Views map the drawing set (navigation, never quantities) before anything is measured
     "list_detail_views": "setup", "suggest_detail_view": "setup", "create_detail_view": "setup", "link_detail": "setup",
-    "autolink_details": "setup", "get_detail_view_summary": "setup", "resolve_detail": "setup",
+    "autolink_details": "setup", "build_detail_map": "setup", "detail_map_status": "setup", "get_detail_view_summary": "setup", "resolve_detail": "setup",
 }
 
 

@@ -100,6 +100,8 @@ Regex (accepts the above): `^detailview-([A-Z]{1,3}\d{1,4}[A-Z]?|p\d+)-([0-9]{0,
 | POST | `/suggest` | `{sheet_id, rect}` | `{sheet_no, detail_no, title, suggested_id, words: [...], confidence}` |
 | POST | `/links` | `{from_sheet_id, from_rect, target_sheet_no, target_detail_no, label?}` | link |
 | POST | `/autolink` | `{sheet_ids?: [...]}` (default: every sheet) | `{created, updated, links: [...], scanned_sheets}` idempotent |
+| POST | `/build` | `{force?: bool}` | the map's state; maps the set in the background (see "Detail map") |
+| GET | `/build` | — | `{state: never|running|linking|done|failed, sheets_done, sheets_total, views_created, views_kept, views_auto, links_resolved, links_unresolved, links_not_in_package, seconds, fingerprint}` |
 | GET | `/resolve` | query `sheet_no, detail_no` | `{view}` or 404 |
 
 ## Detection module (`backend/detail_views_detect.py`, pure functions + one text reader)
@@ -119,8 +121,27 @@ vertically above `^[A-Z]{1,3}\d{2,4}[A-Z]?$` within ~2 glyph heights, horizontal
 
 ## Agent tools (in `agent_tools.py`, same dict format as `annotate`)
 
-`list_detail_views`, `create_detail_view`, `suggest_detail_view`, `link_detail`, `autolink_details`,
+`list_detail_views`, `create_detail_view`, `suggest_detail_view`, `link_detail`, `autolink_details`, `build_detail_map`, `detail_map_status`,
 `get_detail_view_summary`, `navigate_to` (returns `/projects/{pid}/canvas?sheet=&view=`).
+
+## Detail map (`backend/detail_views_auto.py`, added after the first slice)
+
+Every titled detail printed in the set becomes a view, then every printed mark is linked (the autolink pass).
+
+- Titles: the upstream reader `project_record.details` (`phrases` → `views` → `view_columns`): bubble number + title
+  over its scale. A bubble the id rule cannot carry (`H-3`) is kept in the title with `detail_no: ""`.
+- Rectangle: the view's cell on the sheet's grid (its column; from the cell above down to under its own title and
+  scale; never past the title block at x = 0.88), trimmed to the vector paths and words inside it.
+- Auto views carry `source: "auto"` and `edited: false`. A PATCH of `rect/title/detail_no/kind` on an auto view sets
+  `edited: true`. A view without `source: "auto"` (drawn by a person) for the same sheet + detail is kept and no auto
+  view is added; an edited auto view is kept unless `force`. An unedited auto view no longer printed is removed.
+- Runs in a background thread, writes in batches of 10 sheets; `GET /detail-views` starts it when the source PDFs
+  changed since the last pass (`auto_map.fingerprint`). Off with `OTP_FORK_DETAIL_MAP=0` or `OTP_OS_READ_BACKGROUND=0`.
+- The record keeps the last pass in `auto_map`.
+
+Stacked items ("pack"): four shelves one over the other are one count mark of a pack condition (`multiplier: 4`), not
+four marks on one spot (overlap_guard reports every pair of marks of one condition within 1 ft as a double count). The
+summary lists the mark once and reports `×4 on the estimate`; the count is never multiplied.
 
 ## Canvas route
 

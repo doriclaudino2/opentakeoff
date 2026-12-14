@@ -4,6 +4,11 @@
 /* ── on the sheet (SVG inside the canvas stage) ─────────────────────────── */
 .dv-layer .dv-rect { fill: none; stroke: var(--fleck-blue); }
 .dv-layer .dv-view[data-selected] .dv-rect { stroke: var(--cobalt); }
+/* a view the detail map found and nobody has checked yet: lighter, so hand-drawn and corrected views stand out */
+.dv-layer .dv-view[data-auto] .dv-rect { stroke-opacity: 0.55; }
+.dv-layer .dv-view[data-auto][data-selected] .dv-rect { stroke-opacity: 1; }
+.dv-auto-badge { margin-left: 6px; padding: 0 5px; border-radius: 8px; font-size: 10px; line-height: 15px;
+  background: #e0e7ff; color: #1e3a8a; vertical-align: 1px; white-space: nowrap; }
 .dv-layer .dv-hit { fill: none; stroke: transparent; cursor: pointer; }
 .dv-layer .dv-hit:hover + .dv-tab rect, .dv-layer .dv-tab:hover rect { fill: #1e3a8a; }
 .dv-layer .dv-tab { cursor: pointer; }
