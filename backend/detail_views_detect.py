@@ -32,7 +32,7 @@ STRIP = "()[]{},;:*"
 
 _WORDS_CACHE: dict = {}
 _WORDS_LOCK = threading.Lock()
-_WORDS_MAX = 64
+_WORDS_MAX = 600   # a whole set's sheets (Arlington DD: 156) stay warm for an autolink pass
 _ROWS_CACHE: dict = {}
 ROWS_TTL_S = 60.0
 
@@ -63,6 +63,12 @@ def sheet_words(project_id: str, sheet_id: str) -> list[dict]:
     if page_index < 0:
         raise IndexError(f"page {page_index + 1} of {path.name}")
     raw, W, H = free_reading.sheet_words(path, page_index)
+    out = _normalize(raw, W, H)
+    _remember(key, out)
+    return [dict(w) for w in out]
+
+
+def _normalize(raw, W, H) -> list[dict]:
     out = []
     if W > 0 and H > 0:
         for w in raw:
@@ -71,11 +77,43 @@ def sheet_words(project_id: str, sheet_id: str) -> list[dict]:
                 continue
             out.append({"text": text, "x0": round(w[0] / W, 6), "y0": round(w[1] / H, 6),
                         "x1": round(w[2] / W, 6), "y1": round(w[3] / H, 6), "size": round(w[3] - w[1], 2)})
+    return out
+
+
+def _remember(key, words: list[dict]) -> None:
     with _WORDS_LOCK:
         if len(_WORDS_CACHE) >= _WORDS_MAX:
             _WORDS_CACHE.clear()
-        _WORDS_CACHE[key] = out
-    return [dict(w) for w in out]
+        _WORDS_CACHE[key] = words
+
+
+def prewarm_words(project_id: str, sheet_ids) -> int:
+    """Fill the word cache for many sheets, opening each source PDF ONCE (free_reading.sheet_words reopens the whole file
+    per page: ~1.3 s a page on a 135 MB set, so an autolink over 156 sheets took minutes). Returns the sheets read.
+    Missing files and pages outside a file are skipped here; sheet_words reports them when it is asked for one."""
+    import free_reading
+    by_path: dict = {}
+    for sid in sheet_ids:
+        path, page_index = _source_path(project_id, sid)
+        if page_index < 0 or not path.exists():
+            continue
+        st = path.stat()
+        key = (project_id, str(sid), st.st_mtime_ns, st.st_size)
+        with _WORDS_LOCK:
+            if key in _WORDS_CACHE:
+                continue
+        by_path.setdefault(path, []).append((page_index, key))
+    read = 0
+    for path, pages in by_path.items():
+        with free_reading._open(path) as doc:   # one open for every page of this file
+            n = doc.page_count
+            for page_index, key in pages:
+                if page_index >= n:
+                    continue
+                words, W, H = free_reading._visual_words(doc[page_index])
+                _remember(key, _normalize([list(w) for w in words], W, H))
+                read += 1
+    return read
 
 
 def _norm_no(value) -> str:
