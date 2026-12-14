@@ -960,6 +960,8 @@ import os_models as _os_models  # noqa: E402  (the open-source on-device OCR's m
 app.include_router(_os_models.router(STATIC_DIR, require_auth))
 from overlap_api import router as _overlaps_router  # noqa: E402  (possible double counts)
 app.include_router(_overlaps_router)
+from detail_views import router as _detail_views_router  # noqa: E402  (detail views: rectangles, links, summaries)
+app.include_router(_detail_views_router)
 _history_router = _solo_api.router("history_api")  # noqa: E402
 app.include_router(_history_router)
 _record_router = _solo_api.router("record_api")  # noqa: E402
