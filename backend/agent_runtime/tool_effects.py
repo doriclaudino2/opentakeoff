@@ -145,6 +145,11 @@ _group("search_drawings symbol_sweep reconcile_rooms query_table read_drawing_li
 _group("read_costbook_records discover_tools takeoff_method list_projects list_library resolve_materials draft_company_setup", R, authority=Authority.SEAT,
        prerequisites=("authenticated_seat",), coverage=Coverage.FILTERED)
 _group("list_inbox read_inbox_message search_job_mail read_mail_quote", R, authority=Authority.SEAT, prerequisites=("authenticated_seat",), coverage=Coverage.FILTERED)
+# fork: Detail Views — reads of the view graph and its computed summaries; writes add views/links, never quantities
+_group("list_detail_views get_detail_view_summary resolve_detail", R, coverage=Coverage.STATE)
+_group("suggest_detail_view", R, prerequisites=("project_access", "source_sheet"), coverage=Coverage.REGION)
+_group("create_detail_view link_detail", R, M)
+_group("autolink_details", R, M, prerequisites=("project_access", "source_sheet"), coverage=Coverage.SEARCH)
 # reads the action an Inbox message offers; running it is the person's click in the Inbox (inbox_actions.execute)
 _group("propose_inbox_action", R, authority=Authority.SEAT, prerequisites=("authenticated_seat",))
 _group("open_project", R, Effect.CHANGE_TARGET, authority=Authority.SEAT,

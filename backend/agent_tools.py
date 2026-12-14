@@ -3414,6 +3414,8 @@ from inbox_tools import TOOLS as INBOX_TOOLS
 TOOLS.extend(INBOX_TOOLS)
 from trade_suites_tools import TOOLS as TRADE_SUITE_TOOLS
 TOOLS.extend(TRADE_SUITE_TOOLS)
+from detail_views_tools import TOOLS as DETAIL_VIEW_TOOLS   # fork: Detail Views (docs/detail-views/CONTRACT.md)
+TOOLS.extend(DETAIL_VIEW_TOOLS)
 
 bind_contracts(TOOLS)
 BY_NAME: dict[str, dict[str, Any]] = {t["name"]: t for t in TOOLS}
