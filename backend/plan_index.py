@@ -1272,9 +1272,13 @@ def summary(project_id: str, *, sheets: bool = True) -> dict:
                     got = free.get(page) or {}
                     printed = got.get("detected_scale")
                     title = read_titles.get(page)
+                    number = got.get("sheet_number") or ""
+                    # fork: the sheet number is the quick reference and is unique in a set: a numbered sheet with no title
+                    # read is just "A02A", never "A02A <file> p.4"; only a page with neither is named from its file
                     out_sheets.append({"sheet_id": key, "file": f["name"], "page": page,
-                                       "sheet_no": got.get("sheet_number") or "", "title": title or f"{stem} p.{page}",
-                                       "named_from_file": not title, **({"title_read_by": "title_block"} if title else {}),
+                                       "sheet_no": number, "title": title or ("" if number else f"{stem} p.{page}"),
+                                       "named_from_file": not title and not number,
+                                       **({"title_read_by": "title_block"} if title else {}),
                                        "scale": hand_scales.get(sheet_key(f["name"], page)) or (
                                            {"label": printed["label"], "upp": printed["upp"], "multi": bool(printed.get("multi")),
                                             "set_by": "printed", "source": os_reading.SOURCE} if printed else None),
