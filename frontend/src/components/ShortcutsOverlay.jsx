@@ -12,12 +12,12 @@ export function canvasShortcuts(mac) {
   return [
     ["Tools", [["V", "Select"], ["A", "Area"], ["L", "Linear"], ["C", "Count"], ["R", "Rectangle"], [sh("L"), tx("Trace line")],
       ["S", tx("Surface (wall) area")], ["D", tx("Polygon cutout")], [sh("D"), tx("Rectangle cutout")], ["K", tx("Check a dimension")], [sh("K"), tx("Calibrate scale")],
-      ["H", "Highlighter"], ["N", tx("Dimension line")]]],
+      ["H", "Highlighter"], ["N", tx("Dimension line")], ["B", tx("Detail view (box a detail)")]]],
     [tx("While drawing"), [["↵ / double-click", tx("Finish the shape")], ["⌫", tx("Take back the last point")], ["Esc", "Cancel"], ["Tab", tx("Exact dimensions")],
       ["Q", tx("Straight / curve")], [mac ? tx("⇧ (hold)") : tx("Shift (hold)"), tx("Lock to 45°")], [tx("Space + drag"), tx("Pan without leaving the tool")]]],
     ["Edit", [[m("Z"), "Undo"], [mac ? `${k.shift}${k.mod}Z` : "Ctrl+Y", "Redo"], [m("C"), "Copy"], [m("V"), "Paste"], [mac ? `${k.shift}${k.mod}V` : "Ctrl+Shift+V", tx("Place copies")],
       [m("D"), "Duplicate"], ["⌫ / Delete", tx("Delete selected")], [sh("H"), tx("Flip horizontally")], [sh("V"), tx("Flip vertically")], ["T", tx("Another like the selected shape")]]],
-    [tx("View & sheets"), [["+ / −", tx("Zoom in / out")], ["0", tx("Fit the sheet")], [tx("Page Up / Page Down"), tx("Previous / next sheet")], ["G", tx("All sheets (gallery)")],
+    [tx("View & sheets"), [["+ / −", tx("Zoom in / out")], ["0", tx("Fit the sheet")], [tx("Page Up / Page Down"), tx("Previous / next sheet")], [tx("Alt+← / Alt+→"), tx("Back / forward to the previous place")], ["G", tx("All sheets (gallery)")],
       ["F", tx("Focus mode")], [m("F"), tx("Find in drawings")], [m("P"), tx("Print (marked set PDF)")], ["1 – 9", tx("Make a condition active")], ["?", tx("This list")]]],
   ];
 }

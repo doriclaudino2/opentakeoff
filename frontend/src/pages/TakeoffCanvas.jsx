@@ -359,6 +359,11 @@ import { imagePlacedBox, captureRectToImageGeom, resizeImageFromCorner, aspectFr
 import { rectMidpoint, pendingSourceOutcome, isTraceable, traceLabel } from "../lib/sourceTrace.js";
 import { decodeFocus, encodeFocus, fitBoxTransform } from "../lib/decisionFocus.js";
 import { DecisionFocusBar, DecisionFocusOverlay } from "../components/DecisionFocus.jsx";
+// detail-views: boxes over drawn details, detail-mark links, summary card, route + Back/Forward (docs/detail-views/CONTRACT.md)
+import useDetailViews, { DETAIL_VIEW_TOOL } from "../hooks/useDetailViews.js";
+import useCanvasRoute from "../hooks/useCanvasRoute.js";
+import DetailViewsLayer from "../components/detailViews/DetailViewsLayer.jsx";
+import DetailViewsHud, { DetailViewsNavButtons } from "../components/detailViews/DetailViewsHud.jsx";
 import PlanSearch from "../components/PlanSearch.jsx";
 import { searchFocus } from "../lib/planSearch.js";
 import { docRowsToBuildup, applyDocPlan, planCounts, focusForSource } from "../lib/docSources.js";
@@ -597,6 +602,7 @@ const TOOL_NAME = {
   highlight: "Highlighter", cloud: "Cloud", callout: "Callout", text: tx("Text note"),
   dimension: "Dimension", pin: "Pin", annotation: "Mark up", viewport: "Viewport scale",
   trace: "Trace line", "deduct-rect": "Rectangle cutout", deduct: "Polygon cutout", image: "Image",
+  detailview: "Detail view",   // detail-views
 };
 // the measuring tools that draw onto the active condition — the drawing strip names that condition while one is armed
 const DRAW_TOOLS = new Set(["area", "rect", "linear", "surface", "count", "oneclick", "trace", "runpick", "runpoint"]);
@@ -609,6 +615,7 @@ const IDLE_HINT = {
   zone: tx("Trace a region — ↵ lists every condition inside"), select: tx("Click a takeoff to read its quantities"), sweep: tx("Box one example of the symbol"),
   runpick: tx("Hover a drawn line, click to take its run"), runpoint: tx("Click the run's start, then its end"), check: tx("Click both ends of a printed dimension"),
   calibrate: tx("Click both ends of a known dimension"), viewport: tx("Click two corners around the detail"),
+  detailview: tx("Click two opposite corners around the detail to make it a view"),   // detail-views
 };
 // #201 live sync cadence. Fast enough that an agent proposal feels like it
 // landed on the sheet you are looking at; slow enough that a room full of open
@@ -4390,6 +4397,11 @@ export default function TakeoffCanvas() {
     return [(cx - r.left - t.x) / t.scale, (cy - r.top - t.y) / t.scale];
   }, []);
 
+  // detail-views: the project's Detail Views (state, View tool, popup, card, tree) and the canvas route (?sheet=&view=&z=&x=&y=,
+  // Back/Forward, last place). navigateTo / goToView switch sheet through the deep-link opener and fit through setTfNow.
+  const detailViews = useDetailViews({ projectId: id, tool, setTool, notify: setCommitMsg, readOnly });
+  const canvasRoute = useCanvasRoute({ projectId: id, sheetKey: sheetGroup.length ? "" : sheetKey, sheetsReady: sheets.length > 0, status, panels, tfRef, containerRef,
+    setTransform: setTfNow, openSheet: (k) => !!openSheetKeyRef.current?.(k), views: detailViews.views, viewsLoaded: detailViews.loaded, notify: setCommitMsg });
   const zoomAround = useCallback((cx, cy, factor) => {
     const t = tfRef.current;
     const next = clamp(t.scale * factor);
@@ -4666,7 +4678,7 @@ export default function TakeoffCanvas() {
         repeatSelected();
         return;
       }
-      const map = { v: "select", a: "area", r: "rect", l: "linear", s: "surface", c: "count", d: "deduct", h: "highlight", k: "check", n: "dimension" };
+      const map = { v: "select", a: "area", r: "rect", l: "linear", s: "surface", c: "count", d: "deduct", h: "highlight", k: "check", n: "dimension", b: DETAIL_VIEW_TOOL };   // detail-views: B = box a detail
       const t = map[lower];
       if (t && !toolAllowed(aCond, t)) { if (!visitorArmRef.current(t)) setCommitMsg(policyMessage(aCond)); return; }
       if (t) { toolViaRef.current = "key"; setTool(t); }
@@ -4994,6 +5006,7 @@ export default function TakeoffCanvas() {
     if (zonePaste) { dropZoneAt(p); return; }   // armed copy-zone: the click drops the group here
     if (tool === "oneclick" && fillAid) { placeFillAid(p); return; }
     if (tool === "viewport") { viewportClick(p); return; }
+    if (tool === DETAIL_VIEW_TOOL) { detailViews.clickAt(p, panelAt(p[0]), tfRef.current.scale); return; }   // detail-views: two-click box
     // the tools that read what the drawing says (text, tables) need the Plan Indexer; geometry and drawing by hand never do
     if (READING_TOOLS[tool] && needPlanIndexer(READING_TOOLS[tool])) return;
     if (SCALE_TOOLS.has(tool) && !poly.length && needsScale(panelAt(p[0]).key)) { setScaleCard({ key: panelAt(p[0]).key, kept: 0 }); return; }
@@ -14439,6 +14452,10 @@ export default function TakeoffCanvas() {
     { id: "m-text", icon: "textNote", label: tx("Text note"), active: tool === "text", disabled: readOnly, onSelect: () => { setTool("text"); setMarkupDraft(null); } },
     { id: "m-dimension", icon: "dimension", label: tx("Dimension line"), shortcut: "N", active: tool === "dimension", disabled: readOnly, onSelect: () => { setTool("dimension"); setMarkupDraft(null); } },
     { id: "m-image", icon: "image", label: tx("Image — box a region"), active: tool === "image", disabled: readOnly, onSelect: () => { setTool("image"); setMarkupDraft(null); } },
+    // detail-views: the View tool — box a drawn detail; it becomes a Detail View with a summary of what is inside
+    { id: "m-detailview", icon: "regionScale", label: tx("Detail view — box a detail"), shortcut: "B", active: tool === DETAIL_VIEW_TOOL, disabled: readOnly,
+      title: tx("Click two opposite corners around a detail on the drawing. It gets an id like detailview-A101-3-great-room-1 and a card that counts what is inside."),
+      onSelect: () => setTool((t) => (t === DETAIL_VIEW_TOOL ? "select" : DETAIL_VIEW_TOOL)) },
     { id: "m-sweep", icon: "cloud", label: tx("Mark all like this…"), active: wbArmed("sweep"), disabled: !annReady,
       title: tx("Box one example; a cloud or note goes on every matching symbol or PDF text. Markup only — Symbol sweep (More tools) is the one that counts."), onSelect: () => annotations.arm("sweep") },
     { id: "m-select", icon: "select", label: tx("Select markups"), active: wbArmed("selection"), disabled: !annReady, onSelect: () => annotations.arm("selection") },
@@ -16748,6 +16765,9 @@ export default function TakeoffCanvas() {
                 </div>}
               </div>
             )}
+            {/* detail-views: view boxes + detail-mark chips, in stage px so they ride the pan/zoom transform */}
+            {view === "canvas" && <DetailViewsLayer dv={detailViews} route={canvasRoute} panels={panels} stage={stage} scale={tf.scale}
+              interactive={tool === "select"} containerRef={containerRef} toStage={toImage} notify={setCommitMsg} />}
           </div>
           {/* selection actions float beside the selection; the toolbar no longer changes shape (audit #51) */}
           {(() => {
@@ -16781,6 +16801,8 @@ export default function TakeoffCanvas() {
           <DecisionFocusBar focus={decisionFocus} projectId={id} missing={decisionMissing}
             onStep={stepDecisionFocus} onRecenter={() => { decisionZoomedRef.current = ""; setDecisionFocus((f) => (f ? { ...f } : f)); }}
             onClose={closeDecisionFocus} onSearch={() => setPlanSearchOpen(true)} />
+          {/* detail-views: the View popup, the summary card and the Detail views panel (portalled to the page) */}
+          {view === "canvas" && <DetailViewsHud dv={detailViews} route={canvasRoute} panels={panels} tfRef={tfRef} containerRef={containerRef} />}
 
           {/* corner cluster — fit + focus (+ the roll-goods trio when live).
               Zoom buttons are gone: wheel-notch/pinch zoom toward the cursor
@@ -16798,6 +16820,7 @@ export default function TakeoffCanvas() {
             onPointerDown={(e) => { if (e.button === 0 && !spaceRef.current) { e.stopPropagation(); viewDrag.props.onPointerDown(e); } }}
             onDoubleClick={(e) => { e.stopPropagation(); viewDrag.props.onDoubleClick(e); }}
             className="cv-float-view" style={{ position: "absolute", right: 14, bottom: 14, display: "flex", flexDirection: "row", gap: 2, ...viewDrag.props.style }}>
+            <DetailViewsNavButtons dv={detailViews} route={canvasRoute} />{/* detail-views: Back / Forward / Detail views panel */}
             <button type="button" className="cv-corner-btn" onClick={() => zoomBy(1.25)} aria-label={tx("Zoom in")} title={tx("Zoom in (+)")}><Icon name="zoomIn" size={16} /></button>
             <button type="button" className="cv-corner-btn" onClick={() => zoomBy(0.8)} aria-label={tx("Zoom out")} title={tx("Zoom out (−)")}><Icon name="zoomOut" size={16} /></button>
             <button type="button" className="cv-corner-btn" onClick={fitView} aria-label={tx("Fit sheet to view")} title={tx("Fit the sheet — show the whole sheet in the window (0)")}><Icon name="fit" size={16} /></button>
