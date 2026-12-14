@@ -59,7 +59,9 @@ const route = { goToView: noop, back: noop, forward: noop, canBack: true, canFor
   const panels = [{ key: "set.pdf#53", xOffset: 0, img: { w: 1000, h: 800 } }];
   const html = render("DetailViewsLayer", { dv: dv(), route, panels, stage: { w: 1000, h: 800 }, scale: 0.5, interactive: true, containerRef: { current: null }, toStage: () => [0, 0] });
   assert.equal((html.match(/class="dv-rect"/g) || []).length, 2, "two views on A853; the A101 view is on another sheet");
-  assert.match(html, /x="400" y="240" width="350" height="464(\.0+\d*)?"/, "the rect in stage px (float noise allowed)");
+  // the rect in stage px (400,240 350×464), drawn inset by 4 SCREEN px (8 stage px at zoom 0.5) so side-by-side views
+  // never touch (float noise allowed)
+  assert.match(html, /x="408" y="248" width="334" height="448(\.0+\d*)?"/, "the rect in stage px, inset 4 screen px");
   assert.match(html, /stroke-dasharray="16 12"/, "dashes stay screen-sized at zoom 0.5");
   assert.match(html, /data-status="resolved"[^>]*>.*3B\/A853 ↗/s);
   assert.match(html, /data-status="unresolved"/);

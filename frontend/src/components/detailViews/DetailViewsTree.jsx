@@ -6,6 +6,7 @@ import { Icon } from "../../brand/icons.jsx";
 import { groupViews } from "../../lib/detailViews/group.js";
 import { viewLabel } from "../../lib/detailViews/ids.js";
 import { tx } from "../../i18n/index.js";
+import { isolateFromCanvas } from "./isolate.js";
 
 const KIND_TITLE = () => ({ building: tx("Buildings"), floor: tx("Floors"), unit: tx("Units"), room: tx("Rooms"), assembly: tx("Assemblies"), detail: tx("Details") });
 
@@ -18,7 +19,7 @@ export default function DetailViewsTree({ dv, route }) {
   const outside = links.filter((l) => l.status === "not_in_package").length;
   const selected = dv.card?.viewId;
   return (
-    <aside className="dv-win dv-tree-panel" aria-label={tx("Detail views")}>
+    <aside className="dv-win dv-tree-panel" aria-label={tx("Detail views")} {...isolateFromCanvas}>
       <div className="dv-win-head">
         <b>{tx("Detail views")}</b> <span className="dv-tn-ct">{dv.views.length}</span>
         <span className="dv-gap" />

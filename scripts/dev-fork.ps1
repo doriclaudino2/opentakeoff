@@ -29,10 +29,15 @@ New-Item -ItemType Directory -Force (Join-Path $DevHome 'Cache'), (Join-Path $De
 
 # Per-dev-home secrets, created once (never the installed app's keychain values).
 $secrets = Join-Path $DevHome 'secrets.env'
+$hex = { -join ((1..32) | ForEach-Object { '{0:x2}' -f [System.Security.Cryptography.RandomNumberGenerator]::GetInt32(256) }) }
 if (-not (Test-Path $secrets)) {
-  $hex = { -join ((1..32) | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) }) }
   @("SPLINE_SESSION_SECRET=$(& $hex)", "OTP_SECRET_KEY=$(& $hex)") | Set-Content -Encoding ascii $secrets
 }
+# Dev only: a fixed local token and handoff key, so the browser cookie survives a server restart and
+# scripts/dev-login.ps1 can mint a fresh one-use login link at any time (local_mode.issue_handoff's format).
+$have = (Get-Content $secrets) -join "`n"
+if ($have -notmatch '(?m)^OTP_LOCAL_HANDOFF_KEY=') { Add-Content -Encoding ascii $secrets "OTP_LOCAL_HANDOFF_KEY=$(& $hex)" }
+if ($have -notmatch '(?m)^OTP_LOCAL_TOKEN=') { Add-Content -Encoding ascii $secrets "OTP_LOCAL_TOKEN=$(& $hex)" }
 Get-Content $secrets | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$k" $v }
 
 if ($Build) {

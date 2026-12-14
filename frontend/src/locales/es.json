@@ -11252,5 +11252,7 @@
  "The server makes the final id; a taken one gets the next number.": "El servidor crea el id final; si ya existe, recibe el número siguiente.",
  "The server refused the view.": "El servidor rechazó la vista.",
  "Type the detail number: in Detail, or in the id after the sheet number.": "Escribe el número de detalle: en Detalle, o en el id después del número de hoja.",
- "Undo the last view change": "Deshacer el último cambio de vista"
+ "Undo the last view change": "Deshacer el último cambio de vista",
+ "Minimize": "Minimizar",
+ "Expand": "Expandir"
 }

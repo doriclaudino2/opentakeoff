@@ -2,10 +2,13 @@
 // TOTAL is the unique union of the view's own takeoffs and every sub-item; SUB-ITEMS lists each child view and each
 // linked view (a detail mark inside this box) with its own tree. ASCII tree like the Company Brain viewer:
 // category → type → physical ids, with counts. Draggable by its header; Go to, Edit box, Delete.
+import { useState } from "react";
 import { Icon } from "../../brand/icons.jsx";
 import { viewLabel } from "../../lib/detailViews/ids.js";
+import { normSheetId } from "../../lib/detailViews/geom.js";
 import { tx } from "../../i18n/index.js";
 import useDragPos from "./useDragPos.js";
+import { isolateFromCanvas } from "./isolate.js";
 
 function Node({ label, count, note, children, cls = "", open = true }) {
   return (
@@ -55,18 +58,25 @@ function SubItems({ items, onGo, depth = 0 }) {
 export default function DetailViewCard({ dv, route, at }) {
   const c = dv.card;
   const { ref, pos, handle } = useDragPos(at);
+  const [min, setMin] = useState(false);
   if (!c) return null;
   const view = dv.viewById[c.viewId] || c.summary?.view || { id: c.viewId };
   const s = c.summary;
   const subs = s?.sub_items || [];
   const go = (vid) => { const v = dv.viewById[vid]; if (v) route.goToView(v); };
+  // "Go to" only takes you somewhere when the view is on another sheet than the one on screen
+  const elsewhere = !!view.rect && normSheetId(view.sheet_id) !== normSheetId(route.place?.sheet || "");
   return (
-    <div ref={ref} className="dv-win dv-card" role="dialog" aria-label={viewLabel(view)} style={{ left: pos.left, top: pos.top }}
-      onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); dv.closeCard(); } }}>
-      <div className="dv-win-head" {...handle}>
+    <div ref={ref} className="dv-win dv-card" data-min={min || undefined} role="dialog" aria-label={viewLabel(view)} style={{ left: pos.left, top: pos.top }}
+      {...isolateFromCanvas} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Escape") dv.closeCard(); }}>
+      <div className="dv-win-head" {...handle} onDoubleClick={() => setMin((m) => !m)}>
         <b className="dv-card-title" title={view.id}>{viewLabel(view)}</b>
-        <button type="button" className="ot-icon-btn" aria-label={tx("Close")} title={tx("Close")} onClick={dv.closeCard}><Icon name="close" size={13} /></button>
+        {min && s && <span className="dv-head-ct">{s.total?.count ?? 0}</span>}
+        <button type="button" className="ot-icon-btn dv-head-btn" aria-label={min ? tx("Expand") : tx("Minimize")} title={min ? tx("Expand") : tx("Minimize")}
+          aria-expanded={!min} onClick={() => setMin((m) => !m)}><span aria-hidden="true" className="dv-min-glyph">{min ? "▢" : "–"}</span></button>
+        <button type="button" className="ot-icon-btn dv-head-btn" aria-label={tx("Close")} title={tx("Close")} onClick={dv.closeCard}><Icon name="close" size={13} /></button>
       </div>
+      {!min && <>
       <div className="dv-win-body dv-tree">
         <div className="dv-id dv-mono">{view.id}</div>
         {c.loading && !s && <p className="dv-muted" role="status">{tx("Reading what is inside…")}</p>}
@@ -92,13 +102,14 @@ export default function DetailViewCard({ dv, route, at }) {
         </>}
       </div>
       <div className="dv-actions dv-win-foot">
-        <button type="button" className="ot-btn ot-btn-sm" onClick={() => route.goToView(view)} disabled={!view.rect}><Icon name="fit" size={13} /> {tx("Go to")}</button>
+        {elsewhere && <button type="button" className="ot-btn ot-btn-sm" onClick={() => route.goToView(view)}><Icon name="fit" size={13} /> {tx("Go to")}</button>}
         {!dv.readOnly && <button type="button" className="ot-btn ot-btn-sm" onClick={() => dv.startEditBox(view.id)} disabled={!dv.viewById[view.id]}>
           <Icon name="edit" size={13} /> {tx("Edit box")}</button>}
         <span className="dv-gap" />
         {!dv.readOnly && <button type="button" className="ot-btn ot-btn-sm ot-btn-danger" onClick={() => dv.remove(view.id)} disabled={!dv.viewById[view.id]}>
           <Icon name="trash" size={13} /> {tx("Delete")}</button>}
       </div>
+      </>}
     </div>
   );
 }

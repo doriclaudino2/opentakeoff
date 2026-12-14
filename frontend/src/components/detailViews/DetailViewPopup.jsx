@@ -7,6 +7,7 @@ import { Icon } from "../../brand/icons.jsx";
 import { VIEW_KINDS } from "../../lib/detailViews/ids.js";
 import { tx } from "../../i18n/index.js";
 import useDragPos from "./useDragPos.js";
+import { isolateFromCanvas } from "./isolate.js";
 
 const KIND_LABEL = () => ({ building: tx("Building"), floor: tx("Floor"), unit: tx("Unit"), room: tx("Room"), assembly: tx("Assembly"), detail: tx("Detail") });
 
@@ -40,7 +41,8 @@ export default function DetailViewPopup({ dv, at }) {
     else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); dv.cancelDraft(); }
   };
   return (
-    <div ref={ref} className="dv-win dv-popup" role="dialog" aria-label={tx("View")} style={{ left: pos.left, top: pos.top }} onKeyDown={onKey}>
+    <div ref={ref} className="dv-win dv-popup" role="dialog" aria-label={tx("View")} style={{ left: pos.left, top: pos.top }}
+      {...isolateFromCanvas} onKeyDown={(e) => { onKey(e); e.stopPropagation(); }}>
       <div className="dv-win-head" {...handle}>
         <b>{tx("View")}</b>
         <span className={`dv-msg${warn ? " dv-msg-warn" : ""}`} role="status">{message(d)}</span>

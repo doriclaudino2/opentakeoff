@@ -5,15 +5,15 @@
 .dv-layer .dv-rect { fill: none; stroke: var(--fleck-blue); }
 .dv-layer .dv-view[data-selected] .dv-rect { stroke: var(--cobalt); }
 .dv-layer .dv-hit { fill: none; stroke: transparent; cursor: pointer; }
-.dv-layer .dv-hit:hover + .dv-tab rect, .dv-layer .dv-tab:hover rect { fill: var(--cobalt); }
+.dv-layer .dv-hit:hover + .dv-tab rect, .dv-layer .dv-tab:hover rect { fill: #1e3a8a; }
 .dv-layer .dv-tab { cursor: pointer; }
-.dv-layer .dv-tab rect { fill: var(--fleck-blue); opacity: .92; }
-.dv-layer .dv-tab text { fill: #fff; font: 600 10.5px var(--f-body); }
+.dv-layer .dv-tab rect { fill: #1d4ed8; }   /* dark blue: white text reads at ~6.7:1 */
+.dv-layer .dv-tab text { fill: #fff; font: 600 12px var(--f-body); }
 .dv-layer .dv-preview { fill: color-mix(in srgb, var(--fleck-blue) 8%, transparent); }
 .dv-layer .dv-anchor { stroke: var(--fleck-blue); fill: none; }
-.dv-layer .dv-chip rect { fill: var(--fleck-blue); stroke: #fff; stroke-width: 1; }
-.dv-layer .dv-chip text { fill: #fff; font: 700 10.5px var(--f-mono); }
-.dv-layer .dv-chip:hover rect { fill: var(--cobalt); }
+.dv-layer .dv-chip rect { fill: #1d4ed8; stroke: #fff; stroke-width: 1; }
+.dv-layer .dv-chip text { fill: #fff; font: 700 12px var(--f-mono); }
+.dv-layer .dv-chip:hover rect { fill: #1e3a8a; }
 .dv-layer .dv-chip[data-status="unresolved"] rect { fill: var(--paper-cream); stroke: var(--ink-muted); stroke-dasharray: 3 2; }
 .dv-layer .dv-chip[data-status="unresolved"] text { fill: var(--ink-muted); }
 .dv-layer .dv-chip[data-status="not_in_package"] rect { fill: var(--paper-shadow); stroke: var(--ink-faint); }
@@ -72,3 +72,10 @@
 .dv-tree-stats { margin: 0; padding: 4px 10px; font-size: 11px; }
 .dv-tree-item { display: block; width: 100%; padding: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dv-tree-item[data-selected] { font-weight: 700; }
+
+/* the card's header: minimize (– / ▢) and close; a minimized card keeps only its title bar (and the total) */
+.dv-win-head .dv-head-btn { margin-left: 0; }
+.dv-win-head .dv-head-btn:first-of-type { margin-left: auto; }
+.dv-min-glyph { font: 700 14px/1 var(--f-mono); }
+.dv-head-ct { padding: 0 5px; font: 700 10.5px var(--f-mono); background: rgba(255, 255, 255, .22); }
+.dv-card[data-min] { max-height: none; }

@@ -10,9 +10,16 @@ import { normSheetId, rectToStage } from "../../lib/detailViews/geom.js";
 import { isStitchKey } from "../../lib/stitches.js";
 import { tx } from "../../i18n/index.js";
 import "../../styles/detailViews.css";
+import { textWidth } from "./isolate.js";
 
-const CHIP_H = 16;
-const chipWidth = (label) => Math.round(String(label).length * 6.6 + 24);
+const CHIP_H = 19;
+// sized from the real text (the fonts of .dv-tab / .dv-chip in detailViews.css) + 6 px padding each side, so a label
+// never spills out of its box as white text on the paper
+const TAB_FONT = '600 12px "Inter Tight", system-ui, sans-serif', CHIP_FONT = '700 12px "Space Mono", ui-monospace, monospace';
+const tabWidth = (label) => textWidth(label, TAB_FONT, 7.4) + 12;
+const chipWidth = (label) => textWidth(label, CHIP_FONT, 8) + 12;
+// views that share an edge (details drawn side by side) are drawn inset by this many SCREEN px, so they never touch
+const INSET_PX = 4;
 const tabText = (v) => {
   const head = [v.detail_no, v.sheet_no].filter(Boolean).join("/");
   const title = String(v.title || "").trim();
@@ -60,8 +67,10 @@ export default function DetailViewsLayer({ dv, route, panels, stage, scale, inte
         return (
           <g key={p.key} data-dv-sheet={p.key}>
             {views.map((v) => {
-              const r = rectToStage(v.rect, p);
-              if (!r) return null;
+              const r0 = rectToStage(v.rect, p);
+              if (!r0) return null;
+              const g = Math.min(INSET_PX * k, r0.w / 4, r0.h / 4);
+              const r = { x: r0.x + g, y: r0.y + g, w: r0.w - 2 * g, h: r0.h - 2 * g };
               const on = v.id === selected;
               const label = tabText(v);
               const open = (e) => { e.stopPropagation(); dv.openCard(v.id, { x: e.clientX, y: e.clientY }); };
@@ -72,8 +81,8 @@ export default function DetailViewsLayer({ dv, route, panels, stage, scale, inte
                     style={{ pointerEvents: "stroke" }} onPointerDown={stopPress} onClick={open}><title>{label}</title></rect>}
                   <g transform={`translate(${r.x},${r.y}) scale(${k})`} className="dv-tab"
                     style={{ pointerEvents: interactive ? "all" : "none" }} onPointerDown={stopPress} onClick={interactive ? open : undefined}>
-                    <rect x={0} y={-CHIP_H - 2} width={chipWidth(label) - 14} height={CHIP_H} rx={2} />
-                    <text x={6} y={-6}>{label}</text>
+                    <rect x={0} y={-CHIP_H - 2} width={tabWidth(label)} height={CHIP_H} rx={2} />
+                    <text x={6} y={-7}>{label}</text>
                     <title>{tx("{{label}} — click for what is inside", { label: v.id })}</title>
                   </g>
                 </g>
@@ -92,8 +101,8 @@ export default function DetailViewsLayer({ dv, route, panels, stage, scale, inte
                   style={{ pointerEvents: interactive && !off ? "all" : "none", cursor: off ? "default" : "pointer" }}
                   onPointerDown={stopPress} onClick={(e) => { e.stopPropagation(); follow(l); }}
                   role={interactive && !off ? "button" : undefined} aria-label={tip}>
-                  <rect x={0} y={0} width={chipWidth(l.label)} height={CHIP_H} rx={3} />
-                  <text x={6} y={12}>{l.label}{l.status === "resolved" ? " ↗" : ""}</text>
+                  <rect x={0} y={0} width={chipWidth(`${l.label}${l.status === "resolved" ? " ↗" : ""}`)} height={CHIP_H} rx={3} />
+                  <text x={6} y={14}>{l.label}{l.status === "resolved" ? " ↗" : ""}</text>
                   <title>{tip}</title>
                 </g>
               );
