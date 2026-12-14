@@ -35,12 +35,14 @@ function Groups({ block }) {
 function SubItems({ items, onGo, depth = 0 }) {
   return items.map((s) => {
     const name = viewLabel({ sheet_no: s.sheet_no, detail_no: s.detail_no, title: s.title, id: s.view_id });
-    const kids = s.summary?.sub_items || [];
+    // contract: a sub-item's `summary` IS its total ({count, groups}); its own sub-items sit beside it in `sub_items`
+    const total = s.summary?.groups ? s.summary : s.summary?.total;
+    const kids = s.sub_items || s.summary?.sub_items || [];
     return (
       <Node key={`${s.via}|${s.view_id}`} cls="dv-sub" open={depth === 0}
         label={<button type="button" className="dv-link" onClick={(e) => { e.preventDefault(); onGo(s.view_id); }} title={tx("Go to {{label}}", { label: s.view_id })}>{name}</button>}
-        count={s.summary?.total?.count ?? null} note={s.via === "link" ? tx("linked") : tx("inside")}>
-        <Groups block={s.summary?.total} />
+        count={total?.count ?? null} note={s.via === "link" ? tx("linked") : tx("inside")}>
+        <Groups block={total} />
         {kids.length > 0 && depth < 5 && <>
           <div className="dv-sec">{tx("Sub-items")}</div>
           <SubItems items={kids} onGo={onGo} depth={depth + 1} />

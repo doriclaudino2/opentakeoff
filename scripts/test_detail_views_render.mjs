@@ -42,7 +42,8 @@ const links = [
 ];
 const block = (n, ids) => ({ count: n, groups: [{ category: "Kitchen", count: n, types: [{ label: "Base cabinet", condition_id: "cnd-1", count: n, multiplier: 2, ids }] }] });
 const summary = { view, total: block(3, ["U108-K-B1", "U108-K-B2", "U108-K-B3"]), own: block(1, ["U108-K-B1"]),
-  sub_items: [{ view_id: elev.id, title: elev.title, sheet_no: "A853", detail_no: "3B", via: "link", summary: { ...block(2, ["U108-K-B2", "U108-K-B3"]), total: block(2, ["U108-K-B2", "U108-K-B3"]), sub_items: [] } }],
+  // the backend's shape (contract): a sub-item's summary IS its total; its own sub-items sit beside it
+  sub_items: [{ view_id: elev.id, title: elev.title, sheet_no: "A853", detail_no: "3B", via: "link", summary: block(2, ["U108-K-B2", "U108-K-B3"]), sub_items: [] }],
   not_marked: [], unresolved_links: [{ label: "3B/A855", status: "not_in_package" }] };
 const noop = () => {};
 const dv = (over = {}) => ({
@@ -94,6 +95,9 @@ const route = { goToView: noop, back: noop, forward: noop, canBack: true, canFor
   assert.match(html, /×2 on the estimate/, "the multiplier is reported, counts are not multiplied");
   assert.match(html, /Sub-items/);
   assert.match(html, /A853 - view 3B — kitchen type island 2 elevation 1/);
+  // the linked sub-item shows its own total (regression: it read summary.total and printed "Nothing marked inside.")
+  const sub = html.slice(html.indexOf("A853 - view 3B"));
+  assert.ok(!sub.slice(0, 600).includes("Nothing marked inside."), "the 3B sub-item has two cabinets, not nothing");
   assert.match(html, /3B\/A855.*not in this package/s);
   assert.match(html, /Edit box/);
   assert.match(html, /Delete/);
