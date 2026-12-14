@@ -29,7 +29,7 @@ TOOLS = [
                         "its status: resolved, unresolved (the sheet is in the set, no view drawn yet) or not_in_package. "
                         "Open one on the canvas with /projects/<project_id>/canvas?view=<id>."),
         "input_schema": _obj({}),
-        "method": "GET", "path": _BASE, "kind": "read",
+        "method": "GET", "path": "/api/projects/{project_id}/detail-views", "kind": "read",
     },
     {
         "name": "suggest_detail_view",
@@ -37,7 +37,7 @@ TOOLS = [
                         "number in its bubble, the title beside it (\"3B KITCHEN TYPE ISLAND 2 - ELEVATION 1\") and the id "
                         "detailview-<sheet>-<detail>-<title>-<n>. Text layer only; nothing is saved. Then create_detail_view."),
         "input_schema": _obj({"sheet_id": _SHEET, "rect": _RECT}, ["sheet_id", "rect"]),
-        "method": "POST", "path": f"{_BASE}/suggest", "body": ("sheet_id", "rect"), "kind": "read",
+        "method": "POST", "path": "/api/projects/{project_id}/detail-views/suggest", "body": ("sheet_id", "rect"), "kind": "read",
     },
     {
         "name": "create_detail_view",
@@ -50,7 +50,7 @@ TOOLS = [
             "title": {"type": "string", "maxLength": 200}, "detail_no": {"type": "string", "maxLength": 8},
             "kind": _KIND, "parent_id": _VIEW_ID, "id": _VIEW_ID,
         }, ["sheet_id", "rect"]),
-        "method": "POST", "path": _BASE,
+        "method": "POST", "path": "/api/projects/{project_id}/detail-views",
         "body": ("sheet_id", "rect", "title", "detail_no", "kind", "parent_id", "id"), "kind": "write",
     },
     {
@@ -65,7 +65,7 @@ TOOLS = [
             "target_detail_no": {"type": "string", "minLength": 1, "maxLength": 8, "description": "e.g. 3B"},
             "label": {"type": "string", "maxLength": 40, "description": "as printed, e.g. 3B/A853"},
         }, ["from_sheet_id", "from_rect", "target_sheet_no", "target_detail_no"]),
-        "method": "POST", "path": f"{_BASE}/links",
+        "method": "POST", "path": "/api/projects/{project_id}/detail-views/links",
         "body": ("from_sheet_id", "from_rect", "target_sheet_no", "target_detail_no", "label"), "kind": "write",
     },
     {
@@ -75,7 +75,7 @@ TOOLS = [
                         "updates the same links. Report created/updated and the unresolved ones (views still to draw)."),
         "input_schema": _obj({"sheet_ids": {"type": "array", "maxItems": 400, "items": _SHEET,
                                             "description": "sheets to scan (default: every sheet)"}}),
-        "method": "POST", "path": f"{_BASE}/autolink", "body": ("sheet_ids",), "kind": "write",
+        "method": "POST", "path": "/api/projects/{project_id}/detail-views/autolink", "body": ("sheet_ids",), "kind": "write",
     },
     {
         "name": "get_detail_view_summary",
@@ -84,7 +84,7 @@ TOOLS = [
                         "detail marks link to, each with its own summary), what is declared not marked, and its unresolved "
                         "links. Condition multipliers are reported, never applied. Recite it; do not recount by hand."),
         "input_schema": _obj({"view_id": _VIEW_ID}, ["view_id"]),
-        "method": "GET", "path": f"{_BASE}/{{view_id}}/summary", "path_args": ("view_id",), "kind": "read",
+        "method": "GET", "path": "/api/projects/{project_id}/detail-views/{view_id}/summary", "path_args": ("view_id",), "kind": "read",
         "result_limit": 24000,
     },
     {
@@ -93,7 +93,7 @@ TOOLS = [
                         "found. Open it with /projects/<project_id>/canvas?view=<id>."),
         "input_schema": _obj({"sheet_no": {"type": "string", "minLength": 1, "maxLength": 12},
                               "detail_no": {"type": "string", "minLength": 1, "maxLength": 8}}, ["sheet_no", "detail_no"]),
-        "method": "GET", "path": f"{_BASE}/resolve", "query": {"sheet_no": "sheet_no", "detail_no": "detail_no"},
+        "method": "GET", "path": "/api/projects/{project_id}/detail-views/resolve", "query": {"sheet_no": "sheet_no", "detail_no": "detail_no"},
         "kind": "read",
     },
 ]
