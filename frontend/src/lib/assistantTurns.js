@@ -229,6 +229,16 @@ export const STEP = {
   get_sheet_graph: "Reading the schedules across the set",
   read_room_finish_schedule: "Reading the room finish schedule",
   reconcile_rooms: "Checking plan rooms against the schedule",
+  // detail views (fork)
+  list_detail_views: "Listing the detail views",
+  suggest_detail_view: "Reading the detail title from the drawing",
+  create_detail_view: "Drawing a detail view",
+  link_detail: "Linking a detail mark to its view",
+  autolink_details: "Linking the detail marks on the plans",
+  build_detail_map: "Mapping every detail in the set",
+  detail_map_status: "Checking the detail map",
+  get_detail_view_summary: "Summing what is inside the detail",
+  resolve_detail: "Finding the detail view",
 };
 // Tools whose result changes what a project's own page shows (documents, the read, the library pick,
 // the estimate) — the panel tells the page to re-pull after one of these.

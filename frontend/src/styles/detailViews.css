@@ -1,0 +1,90 @@
+/* Detail Views (components/detailViews): the boxes and detail chips on the sheet, and their windows. Colours come from
+   tokens.css; the view box is the blue of --fleck-blue, dashed, like the Company Brain viewer. */
+
+/* ── on the sheet (SVG inside the canvas stage) ─────────────────────────── */
+.dv-layer .dv-rect { fill: none; stroke: var(--fleck-blue); }
+.dv-layer .dv-view[data-selected] .dv-rect { stroke: var(--cobalt); }
+/* a view the detail map found and nobody has checked yet: lighter, so hand-drawn and corrected views stand out */
+.dv-layer .dv-view[data-auto] .dv-rect { stroke-opacity: 0.55; }
+.dv-layer .dv-view[data-auto][data-selected] .dv-rect { stroke-opacity: 1; }
+.dv-auto-badge { margin-left: 6px; padding: 0 5px; border-radius: 8px; font-size: 10px; line-height: 15px;
+  background: #e0e7ff; color: #1e3a8a; vertical-align: 1px; white-space: nowrap; }
+.dv-layer .dv-hit { fill: none; stroke: transparent; cursor: pointer; }
+.dv-layer .dv-hit:hover + .dv-tab rect, .dv-layer .dv-tab:hover rect { fill: #1e3a8a; }
+.dv-layer .dv-tab { cursor: pointer; }
+.dv-layer .dv-tab rect { fill: #1d4ed8; }   /* dark blue: white text reads at ~6.7:1 */
+.dv-layer .dv-tab text { fill: #fff; font: 600 12px var(--f-body); }
+.dv-layer .dv-preview { fill: color-mix(in srgb, var(--fleck-blue) 8%, transparent); }
+.dv-layer .dv-anchor { stroke: var(--fleck-blue); fill: none; }
+.dv-layer .dv-chip rect { fill: #1d4ed8; stroke: #fff; stroke-width: 1; }
+.dv-layer .dv-chip text { fill: #fff; font: 700 12px var(--f-mono); }
+.dv-layer .dv-chip:hover rect { fill: #1e3a8a; }
+.dv-layer .dv-chip[data-status="unresolved"] rect { fill: var(--paper-cream); stroke: var(--ink-muted); stroke-dasharray: 3 2; }
+.dv-layer .dv-chip[data-status="unresolved"] text { fill: var(--ink-muted); }
+.dv-layer .dv-chip[data-status="not_in_package"] rect { fill: var(--paper-shadow); stroke: var(--ink-faint); }
+.dv-layer .dv-chip[data-status="not_in_package"] text { fill: var(--text-faint); text-decoration: line-through; }
+
+/* ── windows (portalled to the page) ───────────────────────────────────── */
+.dv-win {
+  position: fixed; z-index: 950; display: flex; flex-direction: column; max-height: min(78vh, 680px);
+  background: var(--paper-cream); color: var(--ink); border: 1px solid var(--ink-faint); box-shadow: var(--shadow-pop);
+  font: 12.5px/1.4 var(--f-body);
+}
+.dv-popup { width: 420px; }
+.dv-card { width: 380px; }
+.dv-tree-panel { left: 12px; top: 112px; width: 300px; z-index: 940; }
+.dv-win-head {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; cursor: grab; user-select: none;
+  background: var(--fleck-blue); color: #fff;
+}
+.dv-win-head b { white-space: nowrap; }
+.dv-win-head .ot-icon-btn { margin-left: auto; color: #fff; width: 24px; height: 24px; }
+.dv-card-title { overflow: hidden; text-overflow: ellipsis; }
+.dv-win-body { padding: 8px 10px; overflow: auto; min-height: 0; }
+.dv-win-foot { padding: 6px 10px 8px; border-top: 1px solid var(--ink-faint); }
+.dv-msg { flex: 1 1 auto; min-width: 0; font-size: 11.5px; opacity: .95; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-msg-warn { color: var(--c-danger); }
+.dv-win-head .dv-msg-warn { color: #fff; font-weight: 700; }
+.dv-hint { display: block; margin: 2px 0 8px; color: var(--ink-muted); font-size: 11px; }
+.dv-field { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--ink-muted); }
+.dv-field .ot-input { color: var(--ink); min-height: 28px; padding: 3px 6px; }
+.dv-field-wide .ot-input { width: 100%; box-sizing: border-box; }
+.dv-row { display: flex; gap: 8px; align-items: flex-end; }
+.dv-grow { flex: 1 1 auto; }
+.dv-grow .ot-input { width: 100%; box-sizing: border-box; }
+.dv-actions { display: flex; align-items: center; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.dv-win-foot.dv-actions { margin-top: 0; }
+.dv-actions .ot-btn { display: inline-flex; align-items: center; gap: 4px; }
+.dv-gap { flex: 1 1 auto; }
+.dv-mono { font-family: var(--f-mono); }
+.dv-muted { color: var(--ink-muted); }
+.dv-id { color: var(--ink-muted); font-size: 11px; margin-bottom: 6px; word-break: break-all; }
+
+/* ── the ASCII tree ─────────────────────────────────────────────────────── */
+.dv-sec { margin: 8px 0 2px; font: 700 10.5px var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted); }
+.dv-tree details.dv-tn > summary { list-style: none; cursor: pointer; white-space: nowrap; }
+.dv-tree details.dv-tn > summary::-webkit-details-marker { display: none; }
+.dv-tree details.dv-tn > summary::before { content: "├─ "; color: var(--ink-faint); font-family: var(--f-mono); }
+.dv-tree details.dv-tn:last-child > summary::before { content: "└─ "; }
+.dv-tn-body { margin-left: 7px; padding-left: 10px; border-left: 1px solid var(--ink-faint); }
+.dv-tn-ct { margin-left: 6px; padding: 0 5px; font: 700 10.5px var(--f-mono); background: var(--paper-shadow); color: var(--ink); }
+.dv-tn-note { margin-left: 6px; font-size: 11px; color: var(--ink-muted); }
+.dv-sub > summary .dv-tn-name { color: var(--cobalt); }
+.dv-mk { padding: 1px 0; font-size: 11.5px; }
+.dv-link { background: none; border: 0; padding: 0; color: var(--cobalt); cursor: pointer; font: inherit; text-align: left; }
+.dv-link:hover { text-decoration: underline; }
+.dv-tree-tools { margin: 0; padding: 6px 10px; border-bottom: 1px solid var(--ink-faint); }
+.dv-tree-stats { margin: 0; padding: 4px 10px; font-size: 11px; }
+.dv-tree-item { display: block; width: 100%; padding: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-tree-item[data-selected] { font-weight: 700; }
+
+/* the card's header: minimize (– / ▢) and close; a minimized card keeps only its title bar (and the total) */
+.dv-win-head .dv-head-btn { margin-left: 0; }
+.dv-win-head .dv-head-btn:first-of-type { margin-left: auto; }
+.dv-min-glyph { font: 700 14px/1 var(--f-mono); }
+.dv-head-ct { padding: 0 5px; font: 700 10.5px var(--f-mono); background: rgba(255, 255, 255, .22); }
+.dv-card[data-min] { max-height: none; }
+
+/* The canvas styles every SVG <text> in the stage as a measurement label (a 4 px light halo, paint-order: stroke, a
+   drop shadow): on our tabs and chips that turned the words into white blobs. Our labels are plain text on a solid box. */
+svg.dv-layer text { stroke: none !important; stroke-width: 0 !important; paint-order: normal !important; filter: none !important; }

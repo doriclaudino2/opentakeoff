@@ -100,7 +100,9 @@ READ_ONLY_POSTS = {"trace_room", "one_click",  # the open-source flood: a ring b
                    "measure_systems",  # the systems tracer: candidate IDs, nothing proposed
                    # Typed inputs in POST bodies; real native-state/preview-table
                    # assertions in test_learning_agent pin their zero-write behavior.
-                   "get_workflow_memory", "review_saved_workflow"}
+                   "get_workflow_memory", "review_saved_workflow",
+                   # fork: reads the sheet's text inside a rect and proposes an id; saves nothing (detail_views.py)
+                   "suggest_detail_view"}
 
 
 def test_declared_effects_agree_with_the_http_verb_each_tool_actually_sends():

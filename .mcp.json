@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "opentakeoff-dev": {
+      "command": "node",
+      "args": ["mcp/index.js"],
+      "env": {
+        "OPENTAKEOFF_HOME": "${USERPROFILE}/OpenTakeoff-dev/.opentakeoff"
+      }
+    }
+  }
+}

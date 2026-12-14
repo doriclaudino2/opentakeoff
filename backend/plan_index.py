@@ -1260,13 +1260,25 @@ def summary(project_id: str, *, sheets: bool = True) -> dict:
                 free = {p["page"]: p for p in got_pages}
                 if not free:
                     free_pending = os_reading.warm(project_id) or free_pending
+                # fork: titles read from each page's own title block (fork_titles.py), cached per file and read in the
+                # background; a page with no title read keeps its file-and-page name
+                import fork_titles
+                read_titles = fork_titles.cached(project_dir, f["sha256"])
+                if read_titles is None:
+                    free_pending = fork_titles.warm(project_id, project_dir, [f]) or free_pending
+                    read_titles = {}
                 for page in range(1, n + 1):
                     key = sheet_key(f["name"], page)
                     got = free.get(page) or {}
                     printed = got.get("detected_scale")
+                    title = read_titles.get(page)
+                    number = got.get("sheet_number") or ""
+                    # fork: the sheet number is the quick reference and is unique in a set: a numbered sheet with no title
+                    # read is just "A02A", never "A02A <file> p.4"; only a page with neither is named from its file
                     out_sheets.append({"sheet_id": key, "file": f["name"], "page": page,
-                                       "sheet_no": got.get("sheet_number") or "", "title": f"{stem} p.{page}",
-                                       "named_from_file": True,
+                                       "sheet_no": number, "title": title or ("" if number else f"{stem} p.{page}"),
+                                       "named_from_file": not title and not number,
+                                       **({"title_read_by": "title_block"} if title else {}),
                                        "scale": hand_scales.get(sheet_key(f["name"], page)) or (
                                            {"label": printed["label"], "upp": printed["upp"], "multi": bool(printed.get("multi")),
                                             "set_by": "printed", "source": os_reading.SOURCE} if printed else None),

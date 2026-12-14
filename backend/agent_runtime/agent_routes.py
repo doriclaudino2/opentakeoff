@@ -22,7 +22,8 @@ from pathlib import Path
 BACKEND = Path(__file__).resolve().parents[1]
 # The modules whose specs and handlers build tool requests (agent_tools imports the rest of the registry from these).
 TOOL_SOURCES = ("agent_tools.py", "reading/tool_specs.py", "learning_agent_tools.py", "specifications/tool_specs.py",
-                "estimating_workspace_tools.py", "library_intake_tools.py", "inbox_tools.py", "trade_suites_tools.py")
+                "estimating_workspace_tools.py", "library_intake_tools.py", "inbox_tools.py", "trade_suites_tools.py",
+                "detail_views_tools.py")   # fork: Detail Views
 CONTRACTS = ("agent_runtime/estimating_workspace_contracts.json", "agent_runtime/trade_suite_contracts.json",
              "agent_runtime/domain_contracts.json")
 
@@ -237,6 +238,13 @@ ALLOWED: tuple[str, ...] = (
     "/api/projects/{x}/coverage-edit",
     "/api/projects/{x}/coverage-lookup",
     "/api/projects/{x}/cross-reference",
+    "/api/projects/{x}/detail-views",
+    "/api/projects/{x}/detail-views/autolink",
+    "/api/projects/{x}/detail-views/build",
+    "/api/projects/{x}/detail-views/links",
+    "/api/projects/{x}/detail-views/resolve",
+    "/api/projects/{x}/detail-views/suggest",
+    "/api/projects/{x}/detail-views/{x}/summary",
     "/api/projects/{x}/edit",
     "/api/projects/{x}/estimate",
     "/api/projects/{x}/estimate-changes",
